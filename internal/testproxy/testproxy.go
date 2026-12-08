@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -30,13 +31,32 @@ type Release struct {
 	Time    time.Time
 }
 
-// Server is a running fake proxy. Hits counts requests per URL path.
-// GoSum holds, per "path@version", the go.sum line of each served zip, for
-// building a matching SumDB.
+// Server is a running fake proxy. GoSum holds, per "path@version", the
+// go.sum line of each served zip, for building a matching SumDB.
 type Server struct {
 	*httptest.Server
-	Hits  map[string]int
 	GoSum map[string]string
+
+	mu   sync.Mutex
+	hits map[string]int // requests per URL path
+}
+
+// Hits returns how many requests were made for one URL path.
+func (s *Server) Hits(path string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hits[path]
+}
+
+// TotalHits returns the number of requests made so far.
+func (s *Server) TotalHits() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, h := range s.hits {
+		n += h
+	}
+	return n
 }
 
 // New serves the given releases of module path.
@@ -59,9 +79,11 @@ func New(t TB, path string, releases []Release) *Server {
 		gosum[path+"@"+r.Version] = path + " " + r.Version + " " + zipHash(t, files[base+".zip"]) + "\n"
 	}
 	files["/"+path+"/@v/list"] = []byte(strings.Join(list, "\n") + "\n")
-	s := &Server{Hits: map[string]int{}, GoSum: gosum}
+	s := &Server{hits: map[string]int{}, GoSum: gosum}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.Hits[r.URL.Path]++
+		s.mu.Lock()
+		s.hits[r.URL.Path]++
+		s.mu.Unlock()
 		b, ok := files[r.URL.Path]
 		if !ok {
 			http.Error(w, "not found", http.StatusNotFound)
