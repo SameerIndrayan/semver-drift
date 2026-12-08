@@ -171,8 +171,10 @@ func (s *Store) Put(r *drift.Report) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	// CreateTemp makes the file private; reports are not secret.
+	cerr := tmp.Chmod(0o644)
 	_, werr := tmp.Write(append(b, '\n'))
-	if err := errors.Join(werr, tmp.Sync(), tmp.Close()); err != nil {
+	if err := errors.Join(cerr, werr, tmp.Sync(), tmp.Close()); err != nil {
 		os.Remove(tmp.Name())
 		return false, err
 	}

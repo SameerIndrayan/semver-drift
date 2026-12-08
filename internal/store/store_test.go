@@ -82,6 +82,9 @@ func TestPutGetRoundTrip(t *testing.T) {
 	if len(ents) != 1 {
 		t.Errorf("directory holds %d entries, want 1", len(ents))
 	}
+	if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o644 {
+		t.Errorf("file mode = %v, %v; want -rw-r--r--", fi.Mode(), err)
+	}
 }
 
 func TestGetMissing(t *testing.T) {
