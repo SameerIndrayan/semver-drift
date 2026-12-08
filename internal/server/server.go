@@ -17,6 +17,7 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/analyze"
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
+	"github.com/SameerIndrayan/semver-drift/internal/store"
 	"golang.org/x/mod/semver"
 )
 
@@ -33,6 +34,11 @@ type Server struct {
 	differ  Differ
 	modules map[string]sample.Module
 	origins []string // exact origins, or prefixes ending in "*"
+
+	// Store, when set, holds reports written by earlier runs (of the
+	// server, the CLI or a study). History shows them and diff answers
+	// from them, so results survive a restart.
+	Store *store.Store
 
 	mu      sync.Mutex // the analyzer is not safe for concurrent use
 	reports map[string]*drift.Report
@@ -164,7 +170,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	for _, p := range m.Pairs {
 		ps := pairStatus{Old: p.Old, New: p.New, Step: string(p.Step), Status: "not_analysed"}
-		if rep, ok := s.reports[key(m.Module, p.Old, p.New)]; ok {
+		if rep, ok := s.lookup(m.Module, p.Old, p.New); ok {
 			ps.Status = string(rep.Status)
 			ps.Breaking = len(rep.Breaking())
 			ps.Violation = rep.Violation()
@@ -188,8 +194,8 @@ func (s *Server) diff(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k := key(mod, from, to)
-	if rep, ok := s.reports[k]; ok {
+	k := store.Key(mod, from, to)
+	if rep, ok := s.lookup(mod, from, to); ok {
 		writeJSON(w, http.StatusOK, rep)
 		return
 	}
@@ -208,7 +214,25 @@ func (s *Server) diff(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rep)
 }
 
-func key(m, a, b string) string { return m + "@" + a + ".." + b }
+// lookup finds a report in memory or, failing that, in the store. A
+// stored report is kept in memory afterwards. A missing or corrupt file is
+// a miss; the analyzer then analyses the pair and replaces the file. The
+// caller holds s.mu.
+func (s *Server) lookup(mod, old, new string) (*drift.Report, bool) {
+	k := store.Key(mod, old, new)
+	if rep, ok := s.reports[k]; ok {
+		return rep, true
+	}
+	if s.Store == nil {
+		return nil, false
+	}
+	rep, err := s.Store.Get(mod, old, new)
+	if err != nil {
+		return nil, false
+	}
+	s.reports[k] = rep
+	return rep, true
+}
 
 type apiError struct {
 	Code    string `json:"code"`

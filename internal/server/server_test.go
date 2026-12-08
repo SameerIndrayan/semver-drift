@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/SameerIndrayan/semver-drift/internal/analyze"
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
+	"github.com/SameerIndrayan/semver-drift/internal/store"
 	"github.com/SameerIndrayan/semver-drift/internal/versions"
 )
 
@@ -96,6 +99,58 @@ func TestHistoryBeforeAndAfterDiff(t *testing.T) {
 	p0 := body["pairs"].([]any)[0].(map[string]any)
 	if p0["status"] != "breaking" || p0["breaking"] != 1.0 || p0["violation"] != true {
 		t.Errorf("pair after diff = %v", p0)
+	}
+}
+
+func TestHistoryAndDiffSurviveRestart(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, d := newServer()
+	s.Store = st
+	// The stub differ does not write the store; the analyzer does. Here
+	// the first run's result is written by hand, as the analyzer would.
+	rep, _, _ := d.Diff(context.Background(), "example.com/m", "v1.0.0", "v1.1.0")
+	if _, err := st.Put(rep); err != nil {
+		t.Fatal(err)
+	}
+	d.calls = 0
+
+	// A server started later with the same store directory.
+	s2, d2 := newServer()
+	s2.Store = st
+	h := s2.Handler()
+	_, body := do(t, h, "/api/v1/history?module=example.com/m", nil)
+	pairs := body["pairs"].([]any)
+	p0, p1 := pairs[0].(map[string]any), pairs[1].(map[string]any)
+	if p0["status"] != "breaking" || p0["breaking"] != 1.0 || p0["violation"] != true {
+		t.Errorf("stored pair = %v", p0)
+	}
+	if p1["status"] != "not_analysed" {
+		t.Errorf("pair never analysed = %v", p1)
+	}
+	rec, body := do(t, h, "/api/v1/diff?module=example.com/m&from=v1.0.0&to=v1.1.0", nil)
+	if rec.Code != 200 || body["status"] != "breaking" || d2.calls != 0 {
+		t.Errorf("diff after restart: %d %v, differ called %d times", rec.Code, body, d2.calls)
+	}
+}
+
+func TestCorruptStoredReportGoesToDiffer(t *testing.T) {
+	st, _ := store.Open(t.TempDir())
+	p, _ := st.Path("example.com/m", "v1.0.0", "v1.1.0")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	os.WriteFile(p, []byte("{not json"), 0o644)
+	s, d := newServer()
+	s.Store = st
+	h := s.Handler()
+	_, body := do(t, h, "/api/v1/history?module=example.com/m", nil)
+	if p0 := body["pairs"].([]any)[0].(map[string]any); p0["status"] != "not_analysed" {
+		t.Errorf("corrupt file shown as %v", p0)
+	}
+	rec, body := do(t, h, "/api/v1/diff?module=example.com/m&from=v1.0.0&to=v1.1.0", nil)
+	if rec.Code != 200 || body["status"] != "breaking" || d.calls != 1 {
+		t.Errorf("%d %v, differ called %d times, want 1", rec.Code, body, d.calls)
 	}
 }
 

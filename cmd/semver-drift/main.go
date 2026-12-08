@@ -20,6 +20,7 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/report"
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
 	"github.com/SameerIndrayan/semver-drift/internal/server"
+	"github.com/SameerIndrayan/semver-drift/internal/store"
 	"github.com/SameerIndrayan/semver-drift/internal/sumcheck"
 )
 
@@ -43,6 +44,10 @@ Flags:
                  (default $GOSUMDB, else sum.golang.org). GONOSUMDB and
                  GOPRIVATE modules are not looked up. A zip whose hash does
                  not match, or that cannot be checked, makes the pair unknown.
+  -store DIR     where each compatible or breaking report is kept as JSON
+                 (default CACHE/reports; "off" analyses every time). A pair
+                 found there is not analysed again; a damaged file is
+                 analysed again and replaced. Unknown results are not kept.
 
 Flags of serve:
   -addr ADDR     loopback address to listen on (default 127.0.0.1:7070)
@@ -81,6 +86,7 @@ type common struct {
 	cache   string
 	proxy   string
 	sumdb   string
+	store   string
 	timeout time.Duration
 }
 
@@ -89,9 +95,10 @@ func (c *common) register(fs *flag.FlagSet) {
 	fs.StringVar(&c.proxy, "proxy", "https://proxy.golang.org", "module proxy URL")
 	fs.DurationVar(&c.timeout, "timeout", 5*time.Minute, "overall time limit")
 	fs.StringVar(&c.sumdb, "sumdb", os.Getenv("GOSUMDB"), "checksum database (GOSUMDB syntax; off disables)")
+	fs.StringVar(&c.store, "store", "", `report store directory (default CACHE/reports; "off" disables)`)
 }
 
-func (c *common) analyzer() (*analyze.Analyzer, error) {
+func (c *common) analyzer(stderr io.Writer) (*analyze.Analyzer, error) {
 	client := proxy.New(filepath.Join(c.cache, "dl"))
 	client.BaseURL = c.proxy
 	a := analyze.New(client, c.cache)
@@ -107,6 +114,19 @@ func (c *common) analyzer() (*analyze.Analyzer, error) {
 		return nil, err
 	}
 	a.Sums = v
+	a.Logf = func(format string, args ...any) {
+		fmt.Fprintf(stderr, "semver-drift: "+format+"\n", args...)
+	}
+	switch c.store {
+	case "off":
+	case "":
+		c.store = filepath.Join(c.cache, "reports")
+		fallthrough
+	default:
+		if a.Store, err = store.Open(c.store); err != nil {
+			return nil, err
+		}
+	}
 	return a, nil
 }
 
@@ -132,15 +152,19 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
 	defer cancel()
-	a, err := c.analyzer()
+	a, err := c.analyzer(stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, "semver-drift:", err)
 		return 2
 	}
-	r, _, err := a.Diff(ctx, fs.Arg(0), fs.Arg(1), fs.Arg(2))
+	r, tm, err := a.Diff(ctx, fs.Arg(0), fs.Arg(1), fs.Arg(2))
 	if err != nil {
 		fmt.Fprintln(stderr, "semver-drift:", err)
 		return 2
+	}
+	if tm.FromStore {
+		p, _ := a.Store.Path(fs.Arg(0), fs.Arg(1), fs.Arg(2))
+		fmt.Fprintf(stderr, "semver-drift: stored report %s (use -store off to analyse again)\n", p)
 	}
 	if *asJSON {
 		err = report.JSON(stdout, r)
@@ -185,12 +209,13 @@ func runServe(args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "semver-drift: sample:", err)
 		return 2
 	}
-	a, err := c.analyzer()
+	a, err := c.analyzer(stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, "semver-drift:", err)
 		return 2
 	}
 	srv := server.New(a, mods, strings.Split(*origins, ","))
+	srv.Store = a.Store
 	fmt.Fprintf(stderr, "semver-drift: serving %d modules on http://%s/api/v1/\n", len(mods), *addr)
 	hs := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	if err := hs.ListenAndServe(); err != nil {

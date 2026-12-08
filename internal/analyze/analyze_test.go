@@ -2,14 +2,18 @@ package analyze
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/proxy"
+	"github.com/SameerIndrayan/semver-drift/internal/store"
 	"github.com/SameerIndrayan/semver-drift/internal/sumcheck"
 	"github.com/SameerIndrayan/semver-drift/internal/testproxy"
 )
@@ -165,5 +169,116 @@ func TestDiffGONOSUMDBModuleIsNotLookedUp(t *testing.T) {
 	r, _, _ := a.Diff(context.Background(), "example.com/shapes", "v1.0.0", "v1.1.0")
 	if r.Status != drift.StatusBreaking || len(db.Requests()) != 0 {
 		t.Errorf("status=%s requests=%v", r.Status, db.Requests())
+	}
+}
+
+// newWithStore returns an analyzer with its own empty download and source
+// cache that shares the given report store, as a second process would.
+func newWithStore(t *testing.T, srv *testproxy.Server, st *store.Store, logs *[]string) *Analyzer {
+	t.Helper()
+	cache := t.TempDir()
+	c := proxy.New(cache)
+	c.BaseURL = srv.URL
+	c.MinGap = 0
+	a := New(c, cache)
+	a.Store = st
+	a.Logf = func(f string, args ...any) { *logs = append(*logs, fmt.Sprintf(f, args...)) }
+	return a
+}
+
+func hitTotal(srv *testproxy.Server) int {
+	n := 0
+	for _, h := range srv.Hits {
+		n += h
+	}
+	return n
+}
+
+func TestDiffStoredReportSkipsAnalysis(t *testing.T) {
+	_, srv := fixtureProxy(t)
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs []string
+	first, tm, _ := newWithStore(t, srv, st, &logs).Diff(context.Background(), "example.com/shapes", "v1.0.0", "v1.1.0")
+	if tm.FromStore || first.Status != drift.StatusBreaking {
+		t.Fatalf("first run: from_store=%v status=%s", tm.FromStore, first.Status)
+	}
+	hits := hitTotal(srv)
+
+	second := newWithStore(t, srv, st, &logs)
+	r, tm, err := second.Diff(context.Background(), "example.com/shapes", "v1.0.0", "v1.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tm.FromStore || tm.Fetch != 0 || tm.Load != 0 {
+		t.Errorf("second run timing = %+v, want from store", tm)
+	}
+	if hitTotal(srv) != hits {
+		t.Errorf("second run made %d proxy requests, want 0", hitTotal(srv)-hits)
+	}
+	if _, err := os.Stat(second.SrcDir); !os.IsNotExist(err) {
+		t.Errorf("second run extracted sources: %v", err)
+	}
+	if !reflect.DeepEqual(r, first) {
+		t.Errorf("stored report differs from the analysed one")
+	}
+	if len(logs) != 0 {
+		t.Errorf("logs = %q", logs)
+	}
+}
+
+func TestDiffCorruptStoredReportIsReanalysed(t *testing.T) {
+	_, srv := fixtureProxy(t)
+	st, _ := store.Open(t.TempDir())
+	p, _ := st.Path("example.com/shapes", "v1.0.0", "v1.1.0")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	// What a write cut off by a crash or a full disk could leave.
+	os.WriteFile(p, []byte(`{"format": 1, "key": "example.com/shapes@v1.0.0..v1.1.0", "report": {"mod`), 0o644)
+
+	var logs []string
+	r, tm, err := newWithStore(t, srv, st, &logs).Diff(context.Background(), "example.com/shapes", "v1.0.0", "v1.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tm.FromStore || r.Status != drift.StatusBreaking || len(r.Breaking()) != 5 {
+		t.Fatalf("from_store=%v status=%s breaking=%d", tm.FromStore, r.Status, len(r.Breaking()))
+	}
+	if n := srv.Hits["/example.com/shapes/@v/v1.0.0.zip"]; n != 1 {
+		t.Errorf("zip fetched %d times, want 1 (re-analysed)", n)
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "re-analysing example.com/shapes@v1.0.0..v1.1.0") ||
+		!strings.Contains(logs[0], "corrupt stored report") {
+		t.Errorf("logs = %q", logs)
+	}
+	// The damaged file has been replaced by a good one.
+	if got, err := st.Get("example.com/shapes", "v1.0.0", "v1.1.0"); err != nil || len(got.Breaking()) != 5 {
+		t.Errorf("after re-analysis: %v, %v", got, err)
+	}
+}
+
+func TestDiffUnknownIsNotStored(t *testing.T) {
+	_, srv := fixtureProxy(t)
+	st, _ := store.Open(t.TempDir())
+	var logs []string
+	a := newWithStore(t, srv, st, &logs)
+	db := withSums(t, a, srv.GoSum)
+	db.SetDown(true)
+	r, _, _ := a.Diff(context.Background(), "example.com/shapes", "v1.0.0", "v1.1.0")
+	if r.Status != drift.StatusUnknown {
+		t.Fatalf("status=%s, want unknown", r.Status)
+	}
+	if _, err := st.Get("example.com/shapes", "v1.0.0", "v1.1.0"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown result was stored: %v", err)
+	}
+	// The outage is over: the next run analyses and stores the pair.
+	db.SetDown(false)
+	r, tm, _ := a.Diff(context.Background(), "example.com/shapes", "v1.0.0", "v1.1.0")
+	if tm.FromStore || r.Status != drift.StatusBreaking {
+		t.Fatalf("after recovery from_store=%v status=%s", tm.FromStore, r.Status)
+	}
+	if _, err := st.Get("example.com/shapes", "v1.0.0", "v1.1.0"); err != nil {
+		t.Errorf("not stored after recovery: %v", err)
 	}
 }
