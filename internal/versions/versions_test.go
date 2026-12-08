@@ -48,7 +48,7 @@ func TestReleasesSortsAndFilters(t *testing.T) {
 		"v1.2.0",                             // duplicate
 		"v1.4.0", "v1.4.1",
 	}
-	got := Releases(list, []Retraction{{Low: "v1.4.0", High: "v1.4.1"}})
+	got := Releases("example.com/m", list, []Retraction{{Low: "v1.4.0", High: "v1.4.1"}})
 	want := []string{"v0.0.1", "v1.2.0", "v1.9.1", "v1.10.0"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Releases = %v, want %v", got, want)
@@ -56,7 +56,7 @@ func TestReleasesSortsAndFilters(t *testing.T) {
 }
 
 func TestPairs(t *testing.T) {
-	got := Pairs([]string{"v0.9.0", "v1.0.0", "v1.0.1", "v1.1.0"})
+	got := Pairs("example.com/m", []string{"v0.9.0", "v1.0.0", "v1.0.1", "v1.1.0"})
 	want := []Pair{
 		{"v0.9.0", "v1.0.0", StepV0},
 		{"v1.0.0", "v1.0.1", StepPatch},
@@ -65,7 +65,7 @@ func TestPairs(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Pairs = %+v, want %+v", got, want)
 	}
-	if Pairs([]string{"v1.0.0"}) != nil {
+	if Pairs("example.com/m", []string{"v1.0.0"}) != nil {
 		t.Fatal("one release has no pairs")
 	}
 }
@@ -90,7 +90,7 @@ retract (
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	rel := Releases([]string{"v1.0.4", "v1.0.5", "v1.1.2", "v1.1.4", "v1.2.0"}, got)
+	rel := Releases("example.com/m", []string{"v1.0.4", "v1.0.5", "v1.1.2", "v1.1.4", "v1.2.0"}, got)
 	if !reflect.DeepEqual(rel, []string{"v1.0.4", "v1.1.4"}) {
 		t.Fatalf("retracted versions kept: %v", rel)
 	}
@@ -115,10 +115,56 @@ func TestMajorSuffixAndPath(t *testing.T) {
 		{"github.com/spf13/cobra", "v1.8.0", true},
 		{"github.com/spf13/cobra", "v0.0.5", true},
 		{"github.com/spf13/cobra", "v2.0.0", false},
+		// The go command accepts +incompatible under a plain path ...
+		{"github.com/coreos/go-oidc", "v2.2.1+incompatible", true},
+		// ... but never under a /vN or gopkg.in path.
+		{"github.com/go-chi/chi/v5", "v5.0.0+incompatible", false},
+		{"gopkg.in/yaml.v2", "v2.4.0", true},
+		{"gopkg.in/yaml.v2", "v3.0.1", false},
+		{"gopkg.in/yaml.v3", "v2.4.0", false},
+		{"gopkg.in/yaml.v2", "v0.9.0", false},
+		{"not a path", "v1.0.0", false},
 	}
 	for _, c := range cases {
 		if got := MatchesPath(c.path, c.v); got != c.want {
 			t.Errorf("MatchesPath(%s, %s) = %v", c.path, c.v, got)
 		}
+	}
+	if s := MajorSuffix("gopkg.in/check.v1-unstable"); s != "v1-unstable" {
+		t.Errorf("gopkg.in unstable suffix = %q", s)
+	}
+}
+
+func TestInPathAndClassifyIn(t *testing.T) {
+	// InPath is MatchesPath without +incompatible: the study keeps only
+	// versions on the path's own compatibility line.
+	if InPath("github.com/coreos/go-oidc", "v2.2.1+incompatible") {
+		t.Error("+incompatible accepted as a release of a plain path")
+	}
+	cases := []struct {
+		path, old, new string
+		want           Step
+	}{
+		{"github.com/robfig/cron/v3", "v3.0.0", "v3.0.1", StepPatch},
+		{"gopkg.in/yaml.v2", "v2.2.8", "v2.3.0", StepMinor},
+		{"github.com/go-logr/logr", "v0.4.0", "v1.0.0", StepV0},
+		// Across two paths: a v2 tag is not a release of the /v3 path.
+		{"github.com/robfig/cron/v3", "v1.2.0", "v3.0.0", StepInvalid},
+		{"gopkg.in/yaml.v2", "v2.4.0", "v3.0.0", StepInvalid},
+		{"github.com/coreos/go-oidc", "v2.1.0+incompatible", "v2.2.0+incompatible", StepInvalid},
+		// Plain Classify would call the last one a minor step.
+	}
+	for _, c := range cases {
+		if got := ClassifyIn(c.path, c.old, c.new); got != c.want {
+			t.Errorf("ClassifyIn(%s, %s, %s) = %s, want %s", c.path, c.old, c.new, got, c.want)
+		}
+	}
+	if got := Classify("v2.1.0+incompatible", "v2.2.0+incompatible"); got != StepMinor {
+		t.Errorf("Classify without a path = %s", got)
+	}
+	// A /vN path and a stray tag from another major in the same list.
+	got := Releases("github.com/robfig/cron/v3", []string{"v3.0.1", "v1.2.0", "v3.0.0", "v2.0.0+incompatible"}, nil)
+	if !reflect.DeepEqual(got, []string{"v3.0.0", "v3.0.1"}) {
+		t.Errorf("Releases on /v3 path = %v", got)
 	}
 }

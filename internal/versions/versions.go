@@ -69,11 +69,13 @@ func IsIncompatible(v string) bool {
 	return semver.Build(v) == "+incompatible"
 }
 
-// Releases returns the tagged releases from a raw proxy version list, sorted
-// in increasing semver order. Invalid strings, pre-releases, pseudo-versions,
-// +incompatible versions and duplicates are dropped, as are versions that
-// match one of the retractions.
-func Releases(list []string, retracted []Retraction) []string {
+// Releases returns the tagged releases of module path from a raw proxy
+// version list, sorted in increasing semver order. Dropped are: invalid or
+// non-canonical strings, pre-releases, pseudo-versions, +incompatible
+// versions, duplicates, versions that match one of the retractions, and
+// versions whose major does not belong to the path (see InPath). A path that
+// is not a valid module path has no releases.
+func Releases(path string, list []string, retracted []Retraction) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, v := range list {
@@ -81,7 +83,7 @@ func Releases(list []string, retracted []Retraction) []string {
 		if v == "" || !semver.IsValid(v) || semver.Canonical(v) != v {
 			continue
 		}
-		if IsPrerelease(v) || IsIncompatible(v) || seen[v] {
+		if IsPrerelease(v) || !InPath(path, v) || seen[v] {
 			continue
 		}
 		if isRetracted(v, retracted) {
@@ -101,13 +103,33 @@ type Pair struct {
 	Step Step   `json:"step"`
 }
 
-// Pairs returns each consecutive pair of a sorted release list with its step.
-func Pairs(releases []string) []Pair {
+// Pairs returns each consecutive pair of a sorted release list of module
+// path with its step (see ClassifyIn).
+func Pairs(path string, releases []string) []Pair {
 	var out []Pair
 	for i := 1; i < len(releases); i++ {
-		out = append(out, Pair{Old: releases[i-1], New: releases[i], Step: Classify(releases[i-1], releases[i])})
+		out = append(out, Pair{Old: releases[i-1], New: releases[i], Step: ClassifyIn(path, releases[i-1], releases[i])})
 	}
 	return out
+}
+
+// ClassifyIn labels the upgrade old -> new of module path. It is Classify
+// with one more rule: if either version cannot be a release of the path
+// (a v4 tag under a /v5 path, v3 under gopkg.in/yaml.v2, any +incompatible
+// version) the step is StepInvalid, because the two versions are not on one
+// compatibility line.
+func ClassifyIn(path, old, new string) Step {
+	if !InPath(path, old) || !InPath(path, new) {
+		return StepInvalid
+	}
+	return Classify(old, new)
+}
+
+// InPath reports whether v can be a release of module path in the study's
+// sense: its major matches the path (MatchesPath) and it is not an
+// +incompatible version.
+func InPath(path, v string) bool {
+	return MatchesPath(path, v) && !IsIncompatible(v)
 }
 
 // Retraction is a closed interval of retracted versions [Low, High].
@@ -148,11 +170,21 @@ func MajorSuffix(path string) string {
 	return strings.TrimLeft(pathMajor, "/.")
 }
 
-// MatchesPath reports whether version v may be published under module path
-// (a /v3 path only carries v3.x.y versions; a plain path carries v0 and v1).
+// MatchesPath reports whether version v may be published under module path,
+// by the go command's rules: a /v3 path only carries v3.x.y versions, a
+// gopkg.in/name.v3 path likewise, and a plain path carries v0 and v1 plus
+// v2+ versions marked +incompatible. +incompatible is only legal on a plain
+// path (module.CheckPathMajor alone accepts v5.0.0+incompatible under /v5),
+// and a string that is not a valid module path matches nothing.
 func MatchesPath(path, v string) bool {
-	prefix, pathMajor, ok := module.SplitPathVersion(path)
-	if !ok || prefix == "" {
+	if module.CheckPath(path) != nil {
+		return false
+	}
+	_, pathMajor, ok := module.SplitPathVersion(path)
+	if !ok {
+		return false
+	}
+	if IsIncompatible(v) && pathMajor != "" {
 		return false
 	}
 	return module.CheckPathMajor(v, pathMajor) == nil
