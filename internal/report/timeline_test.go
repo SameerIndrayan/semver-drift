@@ -76,3 +76,19 @@ func TestTimelineText(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", b.String(), want)
 	}
 }
+
+func TestTrimSourcePaths(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"v1.0.0: /tmp/c/src/example.com/m@v1.0.0/sub/x.go:7:2: undefined: y",
+			"v1.0.0: sub/x.go:7:2: undefined: y"},
+		{"/a/example.com/m@v1.0.0/x.go:1:1: a; /a/example.com/m@v1.0.0/y.go:2:2: b",
+			"x.go:1:1: a; y.go:2:2: b"},
+		// Another module's path and a message without paths stay as they are.
+		{"/a/example.com/other@v1.0.0/x.go:1:1: a", "/a/example.com/other@v1.0.0/x.go:1:1: a"},
+		{"zip example.com/m@v1.0.1: not found", "zip example.com/m@v1.0.1: not found"},
+	} {
+		if got := trimSourcePaths(c.in, "example.com/m"); got != c.want {
+			t.Errorf("trimSourcePaths(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -10,6 +11,10 @@ import (
 
 	"golang.org/x/mod/module"
 )
+
+// ErrDepsDevOff is returned by the deps.dev methods when DepsDevURL is
+// empty, so that callers that treat deps.dev as optional can turn it off.
+var ErrDepsDevOff = errors.New("deps.dev lookups are turned off")
 
 // VersionMeta is the subset of a deps.dev v3 version record that the study
 // uses: when the version was published and its declared licences.
@@ -21,6 +26,9 @@ type VersionMeta struct {
 // DepsDevVersion returns deps.dev's record of one Go module version.
 // Endpoint: GET /v3/systems/go/packages/{name}/versions/{version}.
 func (c *Client) DepsDevVersion(ctx context.Context, path, version string) (VersionMeta, error) {
+	if c.DepsDevURL == "" {
+		return VersionMeta{}, ErrDepsDevOff
+	}
 	u := fmt.Sprintf("%s/v3/systems/go/packages/%s/versions/%s",
 		c.DepsDevURL, url.PathEscape(path), url.PathEscape(version))
 	ep, ev, err := escape(path, version)
@@ -49,6 +57,9 @@ type PackageVersion struct {
 // publication times. Endpoint: GET /v3/systems/go/packages/{name}. The list
 // changes as new versions appear, so it expires like the proxy list.
 func (c *Client) DepsDevPackage(ctx context.Context, path string) ([]PackageVersion, error) {
+	if c.DepsDevURL == "" {
+		return nil, ErrDepsDevOff
+	}
 	u := fmt.Sprintf("%s/v3/systems/go/packages/%s", c.DepsDevURL, url.PathEscape(path))
 	ep, err := module.EscapePath(path)
 	if err != nil {

@@ -25,7 +25,8 @@ var stepOrder = []versions.Step{versions.StepPatch, versions.StepMinor, versions
 // first error of an unknown one. A summary by step follows.
 func Timeline(w io.Writer, t *history.Timeline) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s: %d releases, %d pairs", t.Module, len(t.Releases), len(t.Pairs))
+	fmt.Fprintf(&b, "%s: %d %s, %d %s", t.Module, len(t.Releases), plural(len(t.Releases), "release", "releases"),
+		len(t.Pairs), plural(len(t.Pairs), "pair", "pairs"))
 	if t.License != "" {
 		fmt.Fprintf(&b, ", licence %s", t.License)
 	}
@@ -41,8 +42,8 @@ func Timeline(w io.Writer, t *history.Timeline) error {
 		}
 	}
 	s := t.Summary
-	fmt.Fprintf(&b, "\n%d pairs: %d compatible, %d breaking, %d unknown; %d semver %s\n",
-		s.Pairs, s.Compatible, s.Breaking, s.Unknown, s.Violations, plural(s.Violations, "violation", "violations"))
+	fmt.Fprintf(&b, "\n%d %s: %d compatible, %d breaking, %d unknown; %d semver %s\n",
+		s.Pairs, plural(s.Pairs, "pair", "pairs"), s.Compatible, s.Breaking, s.Unknown, s.Violations, plural(s.Violations, "violation", "violations"))
 	for _, st := range stepOrder {
 		if c := s.Steps[st]; c != nil {
 			fmt.Fprintf(&b, "  %-6s %d %s: %d compatible, %d breaking, %d unknown\n",
@@ -80,7 +81,7 @@ func pairLines(b *strings.Builder, module string, p history.Pair) {
 		listed++
 	}
 	if p.Status == drift.StatusUnknown && len(p.Errors) > 0 {
-		e := p.Errors[0]
+		e := trimSourcePaths(p.Errors[0], module)
 		if i := strings.IndexByte(e, '\n'); i >= 0 {
 			e = e[:i]
 		}
@@ -88,6 +89,26 @@ func pairLines(b *strings.Builder, module string, p history.Pair) {
 			e = e[:117] + "..."
 		}
 		fmt.Fprintf(b, "    |    error: %s\n", e)
+	}
+}
+
+// trimSourcePaths shortens file names in an error to their place inside the
+// module, so ".../src/example.com/m@v1.0.0/sub/x.go:7:2: undefined: y"
+// becomes "sub/x.go:7:2: undefined: y". The cache directory says nothing
+// about the error and would push the message out of the line.
+func trimSourcePaths(e, module string) string {
+	marker := "/" + module + "@"
+	for {
+		i := strings.Index(e, marker)
+		if i < 0 {
+			return e
+		}
+		start := strings.LastIndexAny(e[:i], " \t\n") + 1
+		end := strings.IndexByte(e[i+len(marker):], '/')
+		if end < 0 {
+			return e
+		}
+		e = e[:start] + e[i+len(marker)+end+1:]
 	}
 }
 

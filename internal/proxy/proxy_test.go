@@ -229,3 +229,14 @@ func TestDepsDevPackage(t *testing.T) {
 		t.Errorf("versions = %+v", vs)
 	}
 }
+
+func TestDepsDevOff(t *testing.T) {
+	c := New(t.TempDir())
+	c.DepsDevURL = ""
+	if _, err := c.DepsDevVersion(context.Background(), "example.com/m", "v1.0.0"); !errors.Is(err, ErrDepsDevOff) {
+		t.Errorf("DepsDevVersion: %v", err)
+	}
+	if _, err := c.DepsDevPackage(context.Background(), "example.com/m"); !errors.Is(err, ErrDepsDevOff) {
+		t.Errorf("DepsDevPackage: %v", err)
+	}
+}
