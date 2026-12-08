@@ -40,6 +40,18 @@ type Result struct {
 	Files int
 }
 
+// Hash returns the "h1:" hash of a module zip: the SHA-256, base64-encoded,
+// of a manifest listing the SHA-256 of every file. It is the value go.sum
+// and the checksum database record, so it can be checked before any entry
+// is extracted.
+func Hash(zipFile string) (string, error) {
+	h, err := dirhash.HashZip(zipFile, dirhash.Hash1)
+	if err != nil {
+		return "", fmt.Errorf("hash %s: %w", zipFile, err)
+	}
+	return h, nil
+}
+
 // Extract unpacks the module zip at zipFile, whose entries must all start
 // with "modpath@version/", into destDir/modpath@version. An extraction that
 // already completed is reused. A module without a go.mod file (published
@@ -49,9 +61,9 @@ func Extract(zipFile, modPath, version, destDir string, lim Limits) (Result, err
 	if lim == (Limits{}) {
 		lim = DefaultLimits
 	}
-	hash, err := dirhash.HashZip(zipFile, dirhash.Hash1)
+	hash, err := Hash(zipFile)
 	if err != nil {
-		return Result{}, fmt.Errorf("hash %s: %w", zipFile, err)
+		return Result{}, err
 	}
 	prefix := modPath + "@" + version + "/"
 	dir := filepath.Join(destDir, filepath.FromSlash(modPath+"@"+version))

@@ -186,6 +186,14 @@ func writeAtomic(file string, body []byte) error {
 	return os.Rename(tmp.Name(), file)
 }
 
+// Get fetches url with the client's rate limit, retries and body size
+// limit, but without the disk cache. 404 and 410 become ErrNotFound. The
+// checksum database client uses it, so that a sum.golang.org outage is
+// retried the same way as a proxy outage.
+func (c *Client) Get(ctx context.Context, url string) ([]byte, error) {
+	return c.get(ctx, url)
+}
+
 // HTTPError is a non-success response that is not a plain not-found.
 type HTTPError struct {
 	URL    string
