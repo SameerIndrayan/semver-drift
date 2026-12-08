@@ -92,7 +92,7 @@ func History(ctx context.Context, c *proxy.Client, path string) Module {
 	}
 	// The go command reads retractions from the go.mod of the highest
 	// release, so do the same.
-	all := versions.Releases(list, nil)
+	all := versions.Releases(path, list, nil)
 	var retracted []versions.Retraction
 	if len(all) > 0 {
 		latest := all[len(all)-1]
@@ -103,7 +103,7 @@ func History(ctx context.Context, c *proxy.Client, path string) Module {
 			m.License = strings.Join(meta.Licenses, " AND ")
 		}
 	}
-	rel := versions.Releases(list, retracted)
+	rel := versions.Releases(path, list, retracted)
 	m.Retractions = len(all) - len(rel)
 	published := map[string]string{}
 	if pvs, err := c.DepsDevPackage(ctx, path); err == nil {
@@ -114,16 +114,13 @@ func History(ctx context.Context, c *proxy.Client, path string) Module {
 		}
 	}
 	for _, v := range rel {
-		if !versions.MatchesPath(path, v) {
-			continue
-		}
 		m.Releases = append(m.Releases, Release{Version: v, Published: published[v]})
 	}
 	vs := make([]string, len(m.Releases))
 	for i, r := range m.Releases {
 		vs[i] = r.Version
 	}
-	m.Pairs = versions.Pairs(vs)
+	m.Pairs = versions.Pairs(path, vs)
 	if m.Pairs == nil {
 		m.Pairs = []versions.Pair{}
 	}
@@ -142,9 +139,15 @@ func StepCounts(ms []Module) map[versions.Step]int {
 }
 
 // Validate checks the invariants of a saved sample: releases strictly
-// increasing, pairs consistent with releases and with versions.Classify.
+// increasing and belonging to the module path, pairs consistent with
+// releases and with versions.ClassifyIn.
 func Validate(ms []Module) error {
 	for _, m := range ms {
+		for _, r := range m.Releases {
+			if !versions.InPath(m.Module, r.Version) {
+				return fmt.Errorf("%s: release %s does not belong to the path", m.Module, r.Version)
+			}
+		}
 		for i := 1; i < len(m.Releases); i++ {
 			if semver.Compare(m.Releases[i-1].Version, m.Releases[i].Version) >= 0 {
 				return fmt.Errorf("%s: releases out of order at %s", m.Module, m.Releases[i].Version)
@@ -157,7 +160,7 @@ func Validate(ms []Module) error {
 			if p.Old != m.Releases[i].Version || p.New != m.Releases[i+1].Version {
 				return fmt.Errorf("%s: pair %d is %s..%s", m.Module, i, p.Old, p.New)
 			}
-			if got := versions.Classify(p.Old, p.New); got != p.Step {
+			if got := versions.ClassifyIn(m.Module, p.Old, p.New); got != p.Step {
 				return fmt.Errorf("%s: %s..%s saved as %s, classifies as %s", m.Module, p.Old, p.New, p.Step, got)
 			}
 		}

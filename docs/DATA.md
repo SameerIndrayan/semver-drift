@@ -28,7 +28,8 @@ For each module, `releases.json` holds:
 
 - `releases`: tagged releases from the proxy, sorted by semver, with
   pre-releases, pseudo-versions, `+incompatible` versions and versions
-  retracted in the latest `go.mod` removed. `published` comes from deps.dev
+  retracted in the latest `go.mod` removed, and only versions whose major
+  matches the module path (`/vN`, gopkg.in `.vN`) kept. `published` comes from deps.dev
   and is missing when deps.dev has no record of that version.
 - `pairs`: each consecutive pair of releases, labelled `patch`, `minor` or
   `v0` (see docs/HOW_IT_WORKS.md).
@@ -49,6 +50,13 @@ go run ./cmd/fetchdata -out data/sample
 ```
 
 The fetch takes a few minutes; responses are cached under `.cache/dl`.
+
+## Real fixtures
+
+- `internal/versions/testdata/proxy/` - unchanged proxy version lists and
+  go.mod files of eight sampled modules, copied from the download cache on
+  the retrieval date. The release lists expected from them were written out
+  by hand; see the README in that directory.
 
 ## Synthetic fixtures (not real data)
 

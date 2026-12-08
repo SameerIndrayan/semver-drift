@@ -31,6 +31,23 @@ What is left out, and why:
   `go.mod` of a later release (`retract v1.0.5`). The go command reads the
   retractions from the highest release, and so does this tool.
 
+- **Versions from another major line.** In Go, v2 and later of a module
+  live at a different path (`github.com/robfig/cron/v3`, or
+  `gopkg.in/yaml.v2` on gopkg.in). Each path is treated as its own module:
+  only tags whose major matches the path count, so a step from one major
+  line to another never appears as a pair.
+
+Two real examples of how much these filters matter, both checked by hand in
+`internal/versions/reallists_test.go`:
+
+- `github.com/prometheus/common` lists 134 versions. Its authors pushed
+  v1.x tags by accident and retracted all 36 of them (plus v0.50.0). With
+  the retractions the module contributes 96 v0 pairs and no promised pair;
+  ignoring them would add 20 minor and 14 patch pairs that nobody meant as
+  releases.
+- `github.com/coreos/go-oidc` has only `+incompatible` tags, and Kubernetes
+  pins `v2.2.1+incompatible`. It is in the sample but contributes no pair.
+
 After filtering, releases are sorted by semver order (not by date, and not
 by string order: `v1.10.0` comes after `v1.9.0`) and each neighbouring pair
 becomes one observation.

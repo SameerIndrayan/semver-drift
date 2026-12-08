@@ -9,8 +9,10 @@ pull request.
 
 Next stages, one pull request each, roughly in this order:
 
-1. Version edge cases: `/vN` module paths across majors, `+incompatible`,
-   pseudo-version and pre-release tests against real lists from the sample.
+1. Version edge cases (done): release lists are built per module path
+   (`/vN`, gopkg.in `.vN`), with hand-checked tests on eight real proxy
+   lists covering retractions, `+incompatible`, pre-releases and
+   pseudo-versions.
 2. Proxy hardening: verify zip hashes against the checksum database
    (sum.golang.org), and a test for a corrupt zip served by the proxy.
 3. Persistent result store: write each pair's report to disk so the server
