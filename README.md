@@ -4,7 +4,8 @@ A Go command-line tool, a local HTTP API and a browser extension that measure
 incompatible API changes between releases of Go modules.
 
 Status: foundation (v0.1, unreleased). The download, extraction, type-check
-and diff path works end to end on real modules; the study over the whole
+and diff path works end to end on real modules, for one pair (`diff`) or
+for every release of one module (`history`); the study over the whole
 sample, usage matching and the compile-based evaluation are planned in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -47,6 +48,12 @@ semver-drift is built to answer two questions:
   the server and later the study read it before analysing, so a restart
   does not repeat work. A damaged file is analysed again and replaced;
   unknown results are not kept, so an outage is retried next time.
+- `history <module>` builds one module's full record: the release list
+  from the proxy (same filters as the sample), every consecutive pair
+  analysed with at most `-jobs` pairs at a time (default 4), and a
+  timeline with a count per semver step. Two pairs that share a release
+  wait for each other, so each release is downloaded and type-checked
+  once.
 - Details a data science student can follow: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 
 ## Architecture
@@ -67,9 +74,10 @@ flowchart LR
     VE[versions<br/>semver steps, retractions]
     SA[sample<br/>selection rule, history]
     AN[analyze<br/>one release pair]
+    HI[history<br/>every pair of a module]
     ST[store<br/>one JSON report per pair]
     SV[server<br/>loopback REST API]
-    CLI[cmd/semver-drift<br/>diff, serve]
+    CLI[cmd/semver-drift<br/>diff, history, serve]
   end
   subgraph js[JavaScript: extension]
     BG[background.js<br/>fetches the API]
@@ -85,6 +93,8 @@ flowchart LR
   AN <--> ST
   SV --> ST
   CLI --> AN
+  CLI --> HI --> AN
+  HI --> SA
   CLI --> SV --> AN
   SA -->|data/sample/releases.json| SV
   BG -->|GET /api/v1/history, /diff| SV
@@ -100,7 +110,9 @@ flowchart LR
 | `internal/drift` | Runs apidiff, classifies each change, decides compatible / breaking / unknown |
 | `internal/versions` | Semver ordering, pre-release and pseudo-version filtering, retractions, step labels |
 | `internal/sample` | The selection rule and per-module release history |
-| `internal/analyze` | Download, extract, load and diff for one pair; reads the store first and writes the result after |
+| `internal/analyze` | Download, extract, load and diff for one pair; reads the store first and writes the result after; safe to call from several goroutines (one lock per release) |
+| `internal/history` | Every consecutive pair of one module with a job limit, in release order, with totals per verdict and per step |
+| `internal/report` | Text and JSON output for one pair and for a module timeline |
 | `internal/store` | One JSON file per pair, keyed `module@old..new`, case-escaped paths, atomic rename on write, corrupt or stale files rejected |
 | `internal/server` | `GET /api/v1/health`, `/history`, `/diff`, `/openapi.yaml`; loopback only, Host and Origin checks |
 | `extension/` | Manifest V3 extension, no framework; logic tested with `node:test` |
@@ -146,6 +158,36 @@ compile check exists to measure exactly that.
 
 ![semver-drift diff output for testify v1.11.1 to v1.12.0](docs/img/diff-testify.png)
 
+Full record of one module with `history` (2026-12-08, same machine; raw
+output in [docs/results/history-cobra.txt](docs/results/history-cobra.txt)
+and [history-cobra.json](docs/results/history-cobra.json)):
+
+| module | releases | pairs | compatible | breaking | unknown | semver violations |
+|---|---:|---:|---:|---:|---:|---:|
+| github.com/spf13/cobra | 27 | 26 | 19 | 7 | 0 | 3 |
+| gopkg.in/yaml.v3 | 2 | 1 | 1 | 0 | 0 | 0 |
+
+cobra by step: patch 9 pairs (1 breaking), minor 10 (2 breaking), v0 7 (4
+breaking). The three flagged v1 releases, checked against the extracted
+sources:
+
+- v1.4.0 (minor) removed the generator packages under the `cobra/`
+  directory (`github.com/spf13/cobra/cobra/cmd` and `.../cobra/tpl`).
+- v1.9.0 (minor) introduced `type CompletionFunc func(...)`, a new named
+  type, and used it in four places where a function type had been written
+  out in full; `InitDefaultCompletionCmd()` also gained a variadic
+  parameter.
+- v1.9.1 (patch) turned it into an alias,
+  `type CompletionFunc = func(...)`, and the report is the reverse of the
+  four v1.9.0 changes plus `CompletionFunc` itself. Because aliases are
+  resolved before comparison (see Limitations), this is reported as a
+  break; most callers probably compile against both.
+
+Whether these changes break real callers is what the planned compile check
+is for. Analysing all 26 pairs from an empty cache took about 21 s with
+`-jobs 1` and about 11 s with `-jobs 4` (two runs each, details in
+[docs/results/history-timing.md](docs/results/history-timing.md)).
+
 ## How to run
 
 Requirements: Go 1.23 or later, Node 20 or later (only for the extension
@@ -157,6 +199,11 @@ go build -o bin/semver-drift ./cmd/semver-drift
 # compare two releases (exit 0 compatible, 1 breaking, 3 unknown)
 ./bin/semver-drift diff github.com/stretchr/testify v1.9.0 v1.10.0
 ./bin/semver-drift diff -json github.com/spf13/cobra v1.7.0 v1.8.0
+
+# every pair of one module, oldest first (exit 1 if any pair is breaking,
+# else 3 if any is unknown); progress goes to stderr
+./bin/semver-drift history gopkg.in/yaml.v3
+./bin/semver-drift history -jobs 8 -json github.com/spf13/cobra > cobra.json
 
 # zips are verified against sum.golang.org by default; -sumdb takes the
 # GOSUMDB syntax ("name+key url" for another database, "off" to trust the
@@ -221,6 +268,9 @@ to load its diff.
   matched by `GONOSUMDB` or `GOPRIVATE` are analysed unverified, as the go
   command does. Two processes sharing one cache directory can overwrite
   each other's latest tree head with an older (still consistent) one.
+- `history` analyses every pair the proxy lists, including v0 steps; there
+  is no option yet to limit it to recent releases. A module with hundreds
+  of releases takes minutes on the first run.
 - Timings depend heavily on the shared Go module cache and the network.
 
 ## Licence

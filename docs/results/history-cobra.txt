@@ -1,0 +1,81 @@
+github.com/spf13/cobra: 27 releases, 26 pairs, licence Apache-2.0
+
+  v0.0.1  2017-10-12
+    |  v0     compatible  6 compatible changes
+  v0.0.2  2018-03-21
+    |  v0     compatible  2 compatible changes
+  v0.0.3  2018-04-27
+    |  v0     BREAKING  1 incompatible, 2 compatible changes
+    |    - FParseErrWhitelist.UnknownFlagsHandling: removed
+  v0.0.4  2019-03-21
+    |  v0     BREAKING  7 incompatible, 24 compatible changes
+    |    - cobra/cmd.(*Project).CmdPath: removed
+    |    - cobra/cmd.(*Project).License: removed
+    |    - cobra/cmd.(*Project).SrcPath: removed
+    |    - cobra/cmd.NewProject: removed
+    |    - cobra/cmd.NewProjectFromPath: removed
+    |    ... and 2 more
+  v0.0.5  2019-06-07
+    |  v0     BREAKING  1 incompatible, 3 compatible changes
+    |    - cobra/cmd.Execute: changed from func() to func() error
+  v0.0.6  2020-02-20
+    |  v0     BREAKING  1 incompatible, 0 compatible changes
+    |    - ErrSubCommandRequired: removed
+  v0.0.7  2020-03-27
+    |  v0     compatible  15 compatible changes
+  v1.0.0  2020-04-10
+    |  minor  compatible  4 compatible changes
+  v1.1.0  2020-10-14
+    |  patch  compatible
+  v1.1.1  2020-10-18
+    |  patch  compatible  4 compatible changes
+  v1.1.2  2021-02-10
+    |  patch  compatible
+  v1.1.3  2021-02-10
+    |  minor  compatible  6 compatible changes
+  v1.2.0  2021-07-01
+    |  patch  compatible
+  v1.2.1  2021-07-02
+    |  minor  compatible  4 compatible changes
+  v1.3.0  2021-12-14
+    |  minor  BREAKING  2 incompatible, 0 compatible changes  <- semver violation
+    |    - cobra/cmd: removed
+    |    - cobra/tpl: removed
+  v1.4.0  2022-03-10
+    |  minor  compatible  6 compatible changes
+  v1.5.0  2022-06-21
+    |  minor  compatible  14 compatible changes
+  v1.6.0  2022-10-10
+    |  patch  compatible
+  v1.6.1  2022-10-24
+    |  minor  compatible  1 compatible change
+  v1.7.0  2023-03-22
+    |  minor  compatible  6 compatible changes
+  v1.8.0  2023-11-02
+    |  patch  compatible
+  v1.8.1  2024-06-01
+    |  minor  BREAKING  5 incompatible, 5 compatible changes  <- semver violation
+    |    - (*Command).GetFlagCompletionFunc: changed from func(string) (func(*Command, []string, string) ([]string, ShellCompDirective), bool) to func(string) (CompletionFunc, bool)
+    |    - (*Command).InitDefaultCompletionCmd: changed from func() to func(...string)
+    |    - (*Command).RegisterFlagCompletionFunc: changed from func(string, func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective)) error to func(string, CompletionFunc) error
+    |    - Command.ValidArgsFunction: changed from func(*Command, []string, string) ([]string, ShellCompDirective) to CompletionFunc
+    |    - FixedCompletions: changed from func([]string, ShellCompDirective) func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective) to func([]string, ShellCompDirective) CompletionFunc
+  v1.9.0  2025-02-15
+    |  patch  BREAKING  5 incompatible, 0 compatible changes  <- semver violation
+    |    - (*Command).GetFlagCompletionFunc: changed from func(string) (CompletionFunc, bool) to func(string) (func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective), bool)
+    |    - (*Command).RegisterFlagCompletionFunc: changed from func(string, CompletionFunc) error to func(string, func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective)) error
+    |    - Command.ValidArgsFunction: changed from CompletionFunc to func(*Command, []string, string) ([]string, ShellCompDirective)
+    |    - CompletionFunc: changed from CompletionFunc to func(*Command, []string, string) ([]string, ShellCompDirective)
+    |    - FixedCompletions: changed from func([]string, ShellCompDirective) CompletionFunc to func([]string, ShellCompDirective) func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective)
+  v1.9.1  2025-02-16
+    |  minor  compatible  2 compatible changes
+  v1.10.0  2025-08-31
+    |  patch  compatible
+  v1.10.1  2025-09-01
+    |  patch  compatible
+  v1.10.2  2025-12-03
+
+26 pairs: 19 compatible, 7 breaking, 0 unknown; 3 semver violations
+  patch  9 pairs: 8 compatible, 1 breaking, 0 unknown
+  minor  10 pairs: 8 compatible, 2 breaking, 0 unknown
+  v0     7 pairs: 3 compatible, 4 breaking, 0 unknown

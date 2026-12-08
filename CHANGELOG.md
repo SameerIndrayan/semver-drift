@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- New `history <module>` command: reads the module's release list,
+  analyses every consecutive pair (at most `-jobs`, default 4, at a time)
+  and prints a timeline with the step, verdict and incompatible changes of
+  each pair and totals per step, or JSON with `-json`. Exit 1 if any pair
+  is breaking, else 3 if any is unknown. `-depsdev off` skips publication
+  dates and the licence.
+
 - `diff` and `serve` keep every compatible or breaking report on disk
   (`<cache>/reports`, `-store DIR` to move it, `-store off` to disable). A
   pair analysed before, by any process, is answered from its file; the

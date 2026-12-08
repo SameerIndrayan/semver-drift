@@ -1,0 +1,8 @@
+gopkg.in/yaml.v3: 2 releases, 1 pair, licence MIT AND Apache-2.0
+
+  v3.0.0  2022-05-21
+    |  patch  compatible
+  v3.0.1  2022-05-27
+
+1 pair: 1 compatible, 0 breaking, 0 unknown; 0 semver violations
+  patch  1 pair: 1 compatible, 0 breaking, 0 unknown

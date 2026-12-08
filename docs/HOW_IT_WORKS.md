@@ -159,7 +159,58 @@ off in the middle, the next run printed
 `re-analysing ...: corrupt stored report: unexpected end of JSON input`
 and wrote a good file again.
 
-## 6. The sample (population)
+## 6. One module's full record: `history`
+
+`semver-drift history <module>` turns one module into a small dataset: one
+row per consecutive pair of releases, and a summary table. It is the unit
+the extension shows and the unit the study will repeat over every sampled
+module.
+
+1. **Population of releases.** The release list comes from the proxy and
+   goes through the same filters as section 1 (only this path's major, no
+   pre-releases, pseudo-versions or retracted versions), sorted in semver
+   order.
+2. **Observations.** Each neighbouring pair is one observation, labelled
+   with its step (patch, minor, v0, ...) and analysed as in sections 2-5.
+   Releases are the nodes of a chain, pairs are its links: n releases give
+   n - 1 pairs, and every release except the first and last is in two
+   pairs.
+3. **Running several at once.** Most of the time per pair is waiting for
+   downloads and for `go list`, so several pairs run in parallel, at most
+   `-jobs` (default 4) at a time. Two pairs that share a release take turns
+   on it: the first one downloads and type-checks it, the second gets the
+   loaded result, so no release is processed twice. Results are put back
+   in release order before printing, whatever order they finished in.
+4. **Summary.** Counts of compatible, breaking and unknown pairs, overall
+   and per step, and the number of *violations* (breaking patch or minor
+   pairs of a v1+ module). Unknown pairs stay in the counts as their own
+   column, as in section 4.
+
+A worked example, the hand-written fixture `testdata/fixtures/tally`
+(three releases):
+
+| pair | step | what changed | verdict |
+|---|---|---|---|
+| v1.0.0 -> v1.0.1 | patch | a bug fixed inside a function body | compatible |
+| v1.0.1 -> v1.1.0 | minor | `Add(d int)` became `Add(d int64)`; `Reset` and `Sum` added | breaking, a violation |
+
+Summary: 2 pairs, 1 compatible, 1 breaking, 0 unknown, 1 violation; patch
+1 pair (0 breaking), minor 1 pair (1 breaking). The test in
+`internal/history` checks exactly these values, and the command test checks
+the printed timeline line by line.
+
+On real data (2026-12-08), github.com/spf13/cobra has 27 releases and 26
+pairs: 19 compatible, 7 breaking, 0 unknown, 3 violations. One of those
+three (v1.9.1) comes from the alias blind spot in section 9, which is why a
+count like this is a starting point for the compile check, not a final
+answer. Running all 26 pairs took about 21 s one at a time and about 11 s
+with 4 at a time; 8 at a time was no faster.
+
+The command exits with 1 if any pair is breaking, otherwise 3 if any pair
+is unknown, otherwise 0, so a script can tell "clean record" from "broken
+promise" from "incomplete record".
+
+## 7. The sample (population)
 
 The modules are the direct dependencies listed in the `go.mod` of
 Kubernetes v1.31.0, minus Kubernetes' own modules. That is a reproducible
@@ -167,7 +218,7 @@ rule, but it is a *convenience sample*: modules one big infrastructure
 project chose, which may be better maintained than the average module.
 Results should be read as "among these 76 modules", not "in Go".
 
-## 7. Planned: from "the API changed" to "your build breaks"
+## 8. Planned: from "the API changed" to "your build breaks"
 
 A raw diff over-warns: if `Legacy` was removed but you never call it, the
 upgrade is safe for you. The planned `usage` step lists every dependency
@@ -179,7 +230,7 @@ open-source projects, run the compiler, and compare:
   really failed to compile;
 - *recall* = of the upgrades that really failed, the share we flagged.
 
-## 8. Blind spots
+## 9. Blind spots
 
 - Behaviour changes with the same signature are invisible.
 - Only one build configuration (the host OS and architecture, no build
