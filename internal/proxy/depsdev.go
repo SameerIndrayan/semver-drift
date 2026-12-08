@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"path/filepath"
 	"time"
+
+	"golang.org/x/mod/module"
 )
 
 // VersionMeta is the subset of a deps.dev v3 version record that the study
@@ -34,4 +36,43 @@ func (c *Client) DepsDevVersion(ctx context.Context, path, version string) (Vers
 		return VersionMeta{}, fmt.Errorf("deps.dev %s@%s: %w", path, version, err)
 	}
 	return m, nil
+}
+
+// PackageVersion is one entry of a deps.dev package's version list.
+type PackageVersion struct {
+	Version     string    `json:"version"`
+	PublishedAt time.Time `json:"publishedAt"`
+	IsDefault   bool      `json:"isDefault"`
+}
+
+// DepsDevPackage returns every version deps.dev knows for a Go module, with
+// publication times. Endpoint: GET /v3/systems/go/packages/{name}. The list
+// changes as new versions appear, so it expires like the proxy list.
+func (c *Client) DepsDevPackage(ctx context.Context, path string) ([]PackageVersion, error) {
+	u := fmt.Sprintf("%s/v3/systems/go/packages/%s", c.DepsDevURL, url.PathEscape(path))
+	ep, err := module.EscapePath(path)
+	if err != nil {
+		return nil, err
+	}
+	body, err := c.cached(ctx, u, filepath.Join("depsdev", ep, "package.json"), c.ListMaxAge)
+	if err != nil {
+		return nil, fmt.Errorf("deps.dev %s: %w", path, err)
+	}
+	var raw struct {
+		Versions []struct {
+			VersionKey struct {
+				Version string `json:"version"`
+			} `json:"versionKey"`
+			PublishedAt time.Time `json:"publishedAt"`
+			IsDefault   bool      `json:"isDefault"`
+		} `json:"versions"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, fmt.Errorf("deps.dev %s: %w", path, err)
+	}
+	out := make([]PackageVersion, 0, len(raw.Versions))
+	for _, v := range raw.Versions {
+		out = append(out, PackageVersion{Version: v.VersionKey.Version, PublishedAt: v.PublishedAt, IsDefault: v.IsDefault})
+	}
+	return out, nil
 }

@@ -210,3 +210,22 @@ func TestMinGapSleeps(t *testing.T) {
 		t.Errorf("slept %v, want one wait close to 1h", *slept)
 	}
 }
+
+func TestDepsDevPackage(t *testing.T) {
+	c, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.RequestURI != "/v3/systems/go/packages/github.com%2FBurntSushi%2Ftoml" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"packageKey":{"system":"GO","name":"github.com/BurntSushi/toml"},"versions":[
+{"versionKey":{"system":"GO","name":"github.com/BurntSushi/toml","version":"v1.3.2"},"publishedAt":"2023-06-08T06:35:46Z","isDefault":false},
+{"versionKey":{"system":"GO","name":"github.com/BurntSushi/toml","version":"v1.4.0"},"publishedAt":"2024-05-24T13:19:42Z","isDefault":true}]}`))
+	}))
+	vs, err := c.DepsDevPackage(context.Background(), "github.com/BurntSushi/toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 2 || vs[1].Version != "v1.4.0" || !vs[1].IsDefault || vs[0].PublishedAt.Year() != 2023 {
+		t.Errorf("versions = %+v", vs)
+	}
+}

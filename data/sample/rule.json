@@ -1,0 +1,10 @@
+{
+ "source_module": "k8s.io/kubernetes",
+ "source_version": "v1.31.0",
+ "exclude_prefixes": [
+  "k8s.io/",
+  "sigs.k8s.io/"
+ ],
+ "description": "Direct (not // indirect) requirements of the source module's go.mod at the pinned version, excluding module paths with the listed prefixes (the source project's own ecosystem).",
+ "retrieved_at": "2026-12-08"
+}
