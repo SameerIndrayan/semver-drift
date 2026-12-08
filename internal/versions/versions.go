@@ -1,0 +1,159 @@
+// Package versions orders module versions and labels each upgrade step with
+// the semantic-versioning promise that applies to it.
+package versions
+
+import (
+	"sort"
+	"strings"
+
+	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/module"
+	"golang.org/x/mod/semver"
+)
+
+// Step is the kind of version bump between two consecutive releases.
+type Step string
+
+const (
+	// StepPatch is vX.Y.Z -> vX.Y.Z' with X >= 1: no API change is allowed.
+	StepPatch Step = "patch"
+	// StepMinor is vX.Y -> vX.Y' with X >= 1: only additions are allowed.
+	StepMinor Step = "minor"
+	// StepMajor is vX -> vX' : anything may change (and Go requires a new
+	// module path for v2 and later, so this is rare inside one path).
+	StepMajor Step = "major"
+	// StepV0 is any step where the old version is v0.x.y: semver makes no
+	// compatibility promise before v1.0.0.
+	StepV0 Step = "v0"
+	// StepPrerelease is any step that starts or ends at a pre-release or
+	// pseudo-version. Excluded from the study.
+	StepPrerelease Step = "prerelease"
+	// StepInvalid means one side is not a valid semantic version or the
+	// pair is not in increasing order.
+	StepInvalid Step = "invalid"
+)
+
+// Promised reports whether semver promises backward compatibility for the
+// step, i.e. whether an incompatible change in it is a violation.
+func (s Step) Promised() bool { return s == StepPatch || s == StepMinor }
+
+// Classify labels the upgrade old -> new.
+func Classify(old, new string) Step {
+	if !semver.IsValid(old) || !semver.IsValid(new) || semver.Compare(old, new) >= 0 {
+		return StepInvalid
+	}
+	if IsPrerelease(old) || IsPrerelease(new) {
+		return StepPrerelease
+	}
+	if semver.Major(old) == "v0" {
+		return StepV0
+	}
+	if semver.Major(old) != semver.Major(new) {
+		return StepMajor
+	}
+	if semver.MajorMinor(old) != semver.MajorMinor(new) {
+		return StepMinor
+	}
+	return StepPatch
+}
+
+// IsPrerelease reports whether v is a pre-release or a pseudo-version
+// (pseudo-versions are a kind of pre-release in semver terms).
+func IsPrerelease(v string) bool {
+	return semver.Prerelease(v) != "" || module.IsPseudoVersion(v)
+}
+
+// IsIncompatible reports whether v carries the +incompatible build suffix
+// that the go command adds to v2+ tags of modules without a /vN path.
+func IsIncompatible(v string) bool {
+	return semver.Build(v) == "+incompatible"
+}
+
+// Releases returns the tagged releases from a raw proxy version list, sorted
+// in increasing semver order. Invalid strings, pre-releases, pseudo-versions,
+// +incompatible versions and duplicates are dropped, as are versions that
+// match one of the retractions.
+func Releases(list []string, retracted []Retraction) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range list {
+		v = strings.TrimSpace(v)
+		if v == "" || !semver.IsValid(v) || semver.Canonical(v) != v {
+			continue
+		}
+		if IsPrerelease(v) || IsIncompatible(v) || seen[v] {
+			continue
+		}
+		if isRetracted(v, retracted) {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return semver.Compare(out[i], out[j]) < 0 })
+	return out
+}
+
+// Pair is one upgrade between consecutive releases.
+type Pair struct {
+	Old  string `json:"old"`
+	New  string `json:"new"`
+	Step Step   `json:"step"`
+}
+
+// Pairs returns each consecutive pair of a sorted release list with its step.
+func Pairs(releases []string) []Pair {
+	var out []Pair
+	for i := 1; i < len(releases); i++ {
+		out = append(out, Pair{Old: releases[i-1], New: releases[i], Step: Classify(releases[i-1], releases[i])})
+	}
+	return out
+}
+
+// Retraction is a closed interval of retracted versions [Low, High].
+type Retraction struct {
+	Low, High string
+}
+
+// ParseRetractions reads the retract directives from a go.mod file. A go.mod
+// that fails to parse yields no retractions and the parse error.
+func ParseRetractions(gomod []byte) ([]Retraction, error) {
+	f, err := modfile.ParseLax("go.mod", gomod, nil)
+	if err != nil {
+		return nil, err
+	}
+	var out []Retraction
+	for _, r := range f.Retract {
+		out = append(out, Retraction{Low: r.Low, High: r.High})
+	}
+	return out, nil
+}
+
+func isRetracted(v string, rs []Retraction) bool {
+	for _, r := range rs {
+		if semver.Compare(r.Low, v) <= 0 && semver.Compare(v, r.High) <= 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// MajorSuffix returns the /vN suffix of a module path ("" for v0/v1 paths),
+// e.g. "github.com/x/y/v3" -> "v3". gopkg.in paths use ".vN".
+func MajorSuffix(path string) string {
+	_, pathMajor, ok := module.SplitPathVersion(path)
+	if !ok {
+		return ""
+	}
+	return strings.TrimLeft(pathMajor, "/.")
+}
+
+// MatchesPath reports whether version v may be published under module path
+// (a /v3 path only carries v3.x.y versions; a plain path carries v0 and v1).
+func MatchesPath(path, v string) bool {
+	prefix, pathMajor, ok := module.SplitPathVersion(path)
+	if !ok || prefix == "" {
+		return false
+	}
+	return module.CheckPathMajor(v, pathMajor) == nil
+}

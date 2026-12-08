@@ -1,0 +1,124 @@
+package versions
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestClassify(t *testing.T) {
+	cases := []struct {
+		old, new string
+		want     Step
+	}{
+		{"v1.2.3", "v1.2.4", StepPatch},
+		{"v1.2.9", "v1.3.0", StepMinor},
+		{"v1.9.0", "v2.0.0", StepMajor},
+		{"v0.4.1", "v0.5.0", StepV0},
+		{"v0.9.9", "v1.0.0", StepV0}, // the old side has no promise
+		{"v1.0.0", "v1.1.0-rc.1", StepPrerelease},
+		{"v1.1.0-rc.1", "v1.1.0", StepPrerelease},
+		{"v1.0.0", "v1.0.1-0.20240101000000-abcdefabcdef", StepPrerelease},
+		{"v1.2.0", "v1.1.0", StepInvalid}, // decreasing
+		{"v1.2.0", "v1.2.0", StepInvalid}, // equal
+		{"1.2.0", "v1.3.0", StepInvalid},  // missing v
+	}
+	for _, c := range cases {
+		if got := Classify(c.old, c.new); got != c.want {
+			t.Errorf("Classify(%s, %s) = %s, want %s", c.old, c.new, got, c.want)
+		}
+	}
+}
+
+func TestPromised(t *testing.T) {
+	for s, want := range map[Step]bool{StepPatch: true, StepMinor: true, StepMajor: false, StepV0: false, StepPrerelease: false} {
+		if s.Promised() != want {
+			t.Errorf("%s.Promised() = %v", s, !want)
+		}
+	}
+}
+
+func TestReleasesSortsAndFilters(t *testing.T) {
+	// The proxy returns versions in no particular order.
+	list := []string{
+		"v1.10.0", "v1.2.0", "v1.9.1", "v0.0.1", "",
+		"v1.3.0-beta.1",                      // pre-release
+		"v0.0.0-20190101000000-0123456789ab", // pseudo-version
+		"v2.0.0+incompatible",                // no /v2 path
+		"v1.2",                               // not canonical
+		"v1.2.0",                             // duplicate
+		"v1.4.0", "v1.4.1",
+	}
+	got := Releases(list, []Retraction{{Low: "v1.4.0", High: "v1.4.1"}})
+	want := []string{"v0.0.1", "v1.2.0", "v1.9.1", "v1.10.0"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Releases = %v, want %v", got, want)
+	}
+}
+
+func TestPairs(t *testing.T) {
+	got := Pairs([]string{"v0.9.0", "v1.0.0", "v1.0.1", "v1.1.0"})
+	want := []Pair{
+		{"v0.9.0", "v1.0.0", StepV0},
+		{"v1.0.0", "v1.0.1", StepPatch},
+		{"v1.0.1", "v1.1.0", StepMinor},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Pairs = %+v, want %+v", got, want)
+	}
+	if Pairs([]string{"v1.0.0"}) != nil {
+		t.Fatal("one release has no pairs")
+	}
+}
+
+func TestParseRetractions(t *testing.T) {
+	gomod := []byte(`module example.com/m
+
+go 1.21
+
+retract v1.0.5 // published by mistake
+
+retract (
+	[v1.1.0, v1.1.3]
+	v1.2.0
+)
+`)
+	got, err := ParseRetractions(gomod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Retraction{{"v1.0.5", "v1.0.5"}, {"v1.1.0", "v1.1.3"}, {"v1.2.0", "v1.2.0"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	rel := Releases([]string{"v1.0.4", "v1.0.5", "v1.1.2", "v1.1.4", "v1.2.0"}, got)
+	if !reflect.DeepEqual(rel, []string{"v1.0.4", "v1.1.4"}) {
+		t.Fatalf("retracted versions kept: %v", rel)
+	}
+}
+
+func TestMajorSuffixAndPath(t *testing.T) {
+	if s := MajorSuffix("github.com/spf13/cobra"); s != "" {
+		t.Errorf("plain path suffix = %q", s)
+	}
+	if s := MajorSuffix("github.com/go-chi/chi/v5"); s != "v5" {
+		t.Errorf("v5 path suffix = %q", s)
+	}
+	if s := MajorSuffix("gopkg.in/yaml.v3"); s != "v3" {
+		t.Errorf("gopkg.in suffix = %q", s)
+	}
+	cases := []struct {
+		path, v string
+		want    bool
+	}{
+		{"github.com/go-chi/chi/v5", "v5.0.12", true},
+		{"github.com/go-chi/chi/v5", "v4.1.2", false},
+		{"github.com/spf13/cobra", "v1.8.0", true},
+		{"github.com/spf13/cobra", "v0.0.5", true},
+		{"github.com/spf13/cobra", "v2.0.0", false},
+	}
+	for _, c := range cases {
+		if got := MatchesPath(c.path, c.v); got != c.want {
+			t.Errorf("MatchesPath(%s, %s) = %v", c.path, c.v, got)
+		}
+	}
+}
