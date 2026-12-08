@@ -88,6 +88,8 @@ func TestParse(t *testing.T) {
 		{"./x.V: changed from int to string", Change{"m/x", "V", KindTypeChanged, true, "changed from int to string"}},
 		{"F: changed from func() to func(int)", Change{"m", "F", KindSignatureChanged, true, "changed from func() to func(int)"}},
 		{"./old: removed", Change{"m/old", "", KindRemoved, true, "removed"}},
+		{"package m/yaml: added", Change{"m/yaml", "", KindAdded, true, "added"}},
+		{"T: old is comparable, new is not", Change{"m", "T", KindOther, true, "old is comparable, new is not"}},
 		{"T: no longer comparable", Change{"m", "T", KindOther, true, "no longer comparable"}},
 		{"weird message", Change{"m", "", KindOther, true, "weird message"}},
 	}

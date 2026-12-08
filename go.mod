@@ -2,6 +2,10 @@ module github.com/SameerIndrayan/semver-drift
 
 go 1.23
 
+// apidiff at this version panics on *types.Alias nodes, which go/types
+// creates by default from Go 1.23. Keep aliases resolved to their targets.
+godebug gotypesalias=0
+
 require (
 	golang.org/x/exp v0.0.0-20241217172543-b2144cdd0a67
 	golang.org/x/mod v0.22.0

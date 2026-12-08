@@ -5,6 +5,7 @@
 package drift
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -92,10 +93,12 @@ func Compare(old, new *surface.Surface) *Report {
 		}
 		return r
 	}
-	rep := apidiff.ModuleChanges(
-		&apidiff.Module{Path: old.Module, Packages: old.Packages},
-		&apidiff.Module{Path: new.Module, Packages: new.Packages},
-	)
+	rep, err := safeModuleChanges(old, new)
+	if err != nil {
+		r.Status = StatusUnknown
+		r.Errors = append(r.Errors, err.Error())
+		return r
+	}
 	r.Status = StatusCompatible
 	for _, ac := range rep.Changes {
 		c := Parse(old.Module, ac.Message, !ac.Compatible)
@@ -129,7 +132,10 @@ func Parse(modPath, msg string, breaking bool) Change {
 		return c
 	}
 	c.Message = detail
-	if strings.HasPrefix(subject, "./") {
+	if pkg, ok := strings.CutPrefix(subject, "package "); ok {
+		// Whole-package additions and removals: "package example.com/m/x: added".
+		c.Package = pkg
+	} else if strings.HasPrefix(subject, "./") {
 		rel := strings.TrimPrefix(subject, "./")
 		dir, base := "", rel
 		if i := strings.LastIndex(rel, "/"); i >= 0 {
@@ -152,6 +158,22 @@ func Parse(modPath, msg string, breaking bool) Change {
 		c.Kind = KindTypeChanged
 	}
 	return c
+}
+
+// safeModuleChanges runs apidiff and turns a panic inside it (it has had
+// crashes on type kinds it did not know) into an error, so that one odd
+// release yields "unknown" instead of stopping a whole study.
+func safeModuleChanges(old, new *surface.Surface) (rep apidiff.Report, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("apidiff failed: %v", p)
+		}
+	}()
+	rep = apidiff.ModuleChanges(
+		&apidiff.Module{Path: old.Module, Packages: old.Packages},
+		&apidiff.Module{Path: new.Module, Packages: new.Packages},
+	)
+	return rep, nil
 }
 
 func prefixAll(p string, xs []string) []string {
