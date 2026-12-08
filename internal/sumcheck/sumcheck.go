@@ -78,9 +78,12 @@ func (e *UnavailableError) Unwrap() error { return e.Err }
 
 // Verifier looks up module hashes in one checksum database.
 type Verifier struct {
-	name   string
+	name    string
+	nosumdb string
+	ops     *ops
+
+	mu     sync.Mutex
 	client *sumdb.Client
-	ops    *ops
 }
 
 // FromEnv builds a verifier from the go command's environment variables:
@@ -135,11 +138,38 @@ func New(gosumdb, nosumdb string, f Fetcher, cacheDir string) (*Verifier, error)
 		base = strings.TrimSuffix(fields[1], "/")
 	}
 	o := &ops{key: key, base: base, fetch: f, cacheDir: cacheDir, config: map[string][]byte{}}
-	c := sumdb.NewClient(o)
-	if nosumdb != "" {
-		c.SetGONOSUMDB(nosumdb)
+	v := &Verifier{name: name, nosumdb: nosumdb, ops: o}
+	v.client = v.newClient()
+	return v, nil
+}
+
+func (v *Verifier) newClient() *sumdb.Client {
+	c := sumdb.NewClient(v.ops)
+	if v.nosumdb != "" {
+		c.SetGONOSUMDB(v.nosumdb)
 	}
-	return &Verifier{name: name, client: c, ops: o}, nil
+	return c
+}
+
+// lookup runs one Lookup. sumdb.Client remembers failed lookups for its
+// whole lifetime, so after a failure that may be temporary (network, HTTP
+// status) the client is replaced; a long-running server then recovers when
+// the database comes back. The latest signed tree head lives in ops, which
+// is shared, so the new client still checks consistency with everything
+// seen before. After a security error the client is kept and stays failed.
+func (v *Verifier) lookup(path, version string) ([]string, error) {
+	v.mu.Lock()
+	c := v.client
+	v.mu.Unlock()
+	lines, err := c.Lookup(path, version)
+	if err != nil && !errors.Is(err, sumdb.ErrGONOSUMDB) && v.ops.securityMsg() == "" {
+		v.mu.Lock()
+		if v.client == c {
+			v.client = v.newClient()
+		}
+		v.mu.Unlock()
+	}
+	return lines, err
 }
 
 // Name is the database name, e.g. "sum.golang.org".
@@ -160,7 +190,7 @@ func (v *Verifier) Verify(ctx context.Context, modPath, version, h1 string) erro
 	// timeout ends the abandoned request.
 	done := make(chan result, 1)
 	go func() {
-		lines, err := v.client.Lookup(modPath, version)
+		lines, err := v.lookup(modPath, version)
 		done <- result{lines, err}
 	}()
 	var r result
@@ -173,7 +203,12 @@ func (v *Verifier) Verify(ctx context.Context, modPath, version, h1 string) erro
 		return ErrSkipped
 	}
 	if r.err != nil {
+		// Lookup prefixes "path@version: " and flattens the cause to text;
+		// drop the prefix, which UnavailableError already prints.
 		err := r.err
+		if msg := strings.TrimPrefix(err.Error(), modPath+"@"+version+": "); msg != err.Error() {
+			err = errors.New(msg)
+		}
 		if msg := v.ops.securityMsg(); msg != "" {
 			err = fmt.Errorf("%w: %s", err, msg)
 		}

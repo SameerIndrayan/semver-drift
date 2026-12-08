@@ -9,12 +9,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/SameerIndrayan/semver-drift/internal/proxy"
-	"golang.org/x/mod/sumdb"
+	"github.com/SameerIndrayan/semver-drift/internal/testproxy"
 	"golang.org/x/mod/sumdb/note"
 )
 
@@ -30,53 +29,8 @@ var records = map[string]string{
 	"example.com/b@v1.2.0": "example.com/b v1.2.0 " + hashOther + "\n",
 }
 
-// fakeDB is a checksum database served by httptest: x/mod's TestServer
-// builds a real Merkle tree and signs its head with a fresh key, and
-// sumdb.NewServer serves it with the same URL layout as sum.golang.org.
-type fakeDB struct {
-	*httptest.Server
-	vkey string
-
-	mu   sync.Mutex
-	hits []string
-	down bool // answer every request with 503
-}
-
-func newFakeDB(t *testing.T, name string) *fakeDB {
-	t.Helper()
-	skey, vkey, err := note.GenerateKey(rand.Reader, name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ts := sumdb.NewTestServer(skey, func(path, vers string) ([]byte, error) {
-		if r, ok := records[path+"@"+vers]; ok {
-			return []byte(r), nil
-		}
-		return nil, os.ErrNotExist // served as 404, like an unknown module
-	})
-	db := &fakeDB{vkey: vkey}
-	h := sumdb.NewServer(ts)
-	db.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		db.mu.Lock()
-		db.hits = append(db.hits, r.URL.Path)
-		down := db.down
-		db.mu.Unlock()
-		if down {
-			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		h.ServeHTTP(w, r)
-	}))
-	t.Cleanup(db.Close)
-	return db
-}
-
-func (db *fakeDB) gosumdb() string { return db.vkey + " " + db.URL }
-
-func (db *fakeDB) requests() []string {
-	db.mu.Lock()
-	defer db.mu.Unlock()
-	return append([]string(nil), db.hits...)
+func newFakeDB(t *testing.T, name string) *testproxy.SumDB {
+	return testproxy.NewSumDB(t, name, records)
 }
 
 func fetcher(slept *[]time.Duration) *proxy.Client {
@@ -92,7 +46,7 @@ func fetcher(slept *[]time.Duration) *proxy.Client {
 
 func TestVerifyMatchingHash(t *testing.T) {
 	db := newFakeDB(t, "sum.test")
-	v, err := New(db.gosumdb(), "", fetcher(nil), t.TempDir())
+	v, err := New(db.GOSUMDB(), "", fetcher(nil), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +58,7 @@ func TestVerifyMatchingHash(t *testing.T) {
 	}
 	// The client asked for the record, then for the tile that proves the
 	// record is in the signed tree.
-	got := db.requests()
+	got := db.Requests()
 	if len(got) < 2 || got[0] != "/lookup/example.com/a@v1.0.0" || !strings.HasPrefix(got[1], "/tile/") {
 		t.Errorf("requests = %v", got)
 	}
@@ -112,7 +66,7 @@ func TestVerifyMatchingHash(t *testing.T) {
 
 func TestVerifyMismatch(t *testing.T) {
 	db := newFakeDB(t, "sum.test")
-	v, err := New(db.gosumdb(), "", fetcher(nil), "")
+	v, err := New(db.GOSUMDB(), "", fetcher(nil), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,9 +86,9 @@ func TestVerifyMismatch(t *testing.T) {
 
 func TestVerifyOutageIsRetriedThenUnavailable(t *testing.T) {
 	db := newFakeDB(t, "sum.test")
-	db.down = true
+	db.SetDown(true)
 	var slept []time.Duration
-	v, err := New(db.gosumdb(), "", fetcher(&slept), t.TempDir())
+	v, err := New(db.GOSUMDB(), "", fetcher(&slept), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +102,7 @@ func TestVerifyOutageIsRetriedThenUnavailable(t *testing.T) {
 		t.Errorf("message = %q", err)
 	}
 	// One attempt and four retries with backoff 0.5 s, 1 s, 2 s, 4 s.
-	if n := len(db.requests()); n != 5 {
+	if n := len(db.Requests()); n != 5 {
 		t.Errorf("%d requests, want 5", n)
 	}
 	if fmt.Sprint(slept) != "[500ms 1s 2s 4s]" {
@@ -156,9 +110,22 @@ func TestVerifyOutageIsRetriedThenUnavailable(t *testing.T) {
 	}
 }
 
+func TestVerifyRecoversAfterOutage(t *testing.T) {
+	db := newFakeDB(t, "sum.test")
+	v, _ := New(db.GOSUMDB(), "", fetcher(nil), "")
+	db.SetDown(true)
+	if err := v.Verify(context.Background(), "example.com/a", "v1.0.0", hashA); err == nil {
+		t.Fatal("Verify succeeded during outage")
+	}
+	db.SetDown(false)
+	if err := v.Verify(context.Background(), "example.com/a", "v1.0.0", hashA); err != nil {
+		t.Fatalf("Verify after outage: %v", err)
+	}
+}
+
 func TestVerifyUnknownModuleIsUnavailable(t *testing.T) {
 	db := newFakeDB(t, "sum.test")
-	v, _ := New(db.gosumdb(), "", fetcher(nil), "")
+	v, _ := New(db.GOSUMDB(), "", fetcher(nil), "")
 	err := v.Verify(context.Background(), "example.com/missing", "v1.0.0", hashA)
 	var ue *UnavailableError
 	// x/mod's Lookup formats the cause with %v, so only the text survives.
@@ -170,19 +137,19 @@ func TestVerifyUnknownModuleIsUnavailable(t *testing.T) {
 func TestVerifyCachedRecordWorksOffline(t *testing.T) {
 	db := newFakeDB(t, "sum.test")
 	cache := t.TempDir()
-	v, _ := New(db.gosumdb(), "", fetcher(nil), cache)
+	v, _ := New(db.GOSUMDB(), "", fetcher(nil), cache)
 	if err := v.Verify(context.Background(), "example.com/a", "v1.0.0", hashA); err != nil {
 		t.Fatal(err)
 	}
-	n := len(db.requests())
-	db.down = true
+	n := len(db.Requests())
+	db.SetDown(true)
 	// A new verifier (a new process) with the same cache reads the record,
 	// the tile and the latest tree head from disk.
-	v2, _ := New(db.gosumdb(), "", fetcher(nil), cache)
+	v2, _ := New(db.GOSUMDB(), "", fetcher(nil), cache)
 	if err := v2.Verify(context.Background(), "example.com/a", "v1.0.0", hashA); err != nil {
 		t.Fatalf("offline Verify: %v", err)
 	}
-	if got := len(db.requests()); got != n {
+	if got := len(db.Requests()); got != n {
 		t.Errorf("%d new requests, want 0", got-n)
 	}
 }
@@ -203,11 +170,11 @@ func TestVerifyRejectsWrongKey(t *testing.T) {
 
 func TestGONOSUMDBSkipsLookup(t *testing.T) {
 	db := newFakeDB(t, "sum.test")
-	v, _ := New(db.gosumdb(), "corp.example.com,example.com/a", fetcher(nil), "")
+	v, _ := New(db.GOSUMDB(), "corp.example.com,example.com/a", fetcher(nil), "")
 	if err := v.Verify(context.Background(), "example.com/a", "v1.0.0", "h1:anything"); !errors.Is(err, ErrSkipped) {
 		t.Fatalf("err = %v, want ErrSkipped", err)
 	}
-	if n := len(db.requests()); n != 0 {
+	if n := len(db.Requests()); n != 0 {
 		t.Errorf("%d requests, want 0", n)
 	}
 }

@@ -31,9 +31,12 @@ type Release struct {
 }
 
 // Server is a running fake proxy. Hits counts requests per URL path.
+// GoSum holds, per "path@version", the go.sum line of each served zip, for
+// building a matching SumDB.
 type Server struct {
 	*httptest.Server
-	Hits map[string]int
+	Hits  map[string]int
+	GoSum map[string]string
 }
 
 // New serves the given releases of module path.
@@ -41,6 +44,7 @@ func New(t TB, path string, releases []Release) *Server {
 	t.Helper()
 	files := map[string][]byte{}
 	var list []string
+	gosum := map[string]string{}
 	for _, r := range releases {
 		list = append(list, r.Version)
 		base := "/" + path + "/@v/" + r.Version
@@ -52,9 +56,10 @@ func New(t TB, path string, releases []Release) *Server {
 		}
 		files[base+".mod"] = gomod
 		files[base+".zip"] = zipDir(t, r.Dir, path+"@"+r.Version+"/")
+		gosum[path+"@"+r.Version] = path + " " + r.Version + " " + zipHash(t, files[base+".zip"]) + "\n"
 	}
 	files["/"+path+"/@v/list"] = []byte(strings.Join(list, "\n") + "\n")
-	s := &Server{Hits: map[string]int{}}
+	s := &Server{Hits: map[string]int{}, GoSum: gosum}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.Hits[r.URL.Path]++
 		b, ok := files[r.URL.Path]

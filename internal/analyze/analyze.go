@@ -5,13 +5,16 @@ package analyze
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/fetch"
 	"github.com/SameerIndrayan/semver-drift/internal/proxy"
+	"github.com/SameerIndrayan/semver-drift/internal/sumcheck"
 	"github.com/SameerIndrayan/semver-drift/internal/surface"
 	"golang.org/x/mod/semver"
 )
@@ -19,9 +22,13 @@ import (
 // Analyzer holds the proxy client and the directory where sources are
 // extracted.
 type Analyzer struct {
-	Proxy   *proxy.Client
-	SrcDir  string
-	Limits  fetch.Limits
+	Proxy  *proxy.Client
+	SrcDir string
+	Limits fetch.Limits
+	// Sums, when set, checks every downloaded zip against the checksum
+	// database before it is extracted. A mismatch or an unreachable
+	// database makes that release unknown. nil trusts the proxy.
+	Sums    *sumcheck.Verifier
 	surface map[string]*surface.Surface // in-process cache of loaded releases
 }
 
@@ -68,11 +75,38 @@ func (a *Analyzer) fetch(ctx context.Context, module, version string) (string, e
 	if err != nil {
 		return "", err
 	}
+	if a.Sums != nil {
+		if err := a.verify(ctx, zipFile, module, version); err != nil {
+			return "", err
+		}
+	}
 	res, err := fetch.Extract(zipFile, module, version, a.SrcDir, a.Limits)
 	if err != nil {
 		return "", err
 	}
 	return res.Dir, nil
+}
+
+// verify checks the zip's h1: hash before any of its files is written. A
+// zip that does not match is deleted from the download cache, so the next
+// run downloads it again instead of failing on the same bad copy forever.
+// Modules excluded by GONOSUMDB or GOPRIVATE are accepted unverified, as
+// the go command does.
+func (a *Analyzer) verify(ctx context.Context, zipFile, module, version string) error {
+	h1, err := fetch.Hash(zipFile)
+	if err != nil {
+		os.Remove(zipFile)
+		return err
+	}
+	err = a.Sums.Verify(ctx, module, version, h1)
+	var me *sumcheck.MismatchError
+	switch {
+	case err == nil, errors.Is(err, sumcheck.ErrSkipped):
+		return nil
+	case errors.As(err, &me):
+		os.Remove(zipFile)
+	}
+	return err
 }
 
 func (a *Analyzer) load(dir string, fetchErr error, module, version string) *surface.Surface {
