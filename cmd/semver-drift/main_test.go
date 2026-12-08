@@ -69,3 +69,13 @@ func TestDiffCommandUnknownAndUsage(t *testing.T) {
 		t.Errorf("unknown command: exit %d", code)
 	}
 }
+
+func TestServeRefusesNonLoopback(t *testing.T) {
+	var errb bytes.Buffer
+	if code := run([]string{"serve", "-addr", "0.0.0.0:7070"}, &bytes.Buffer{}, &errb); code != 2 {
+		t.Errorf("exit %d", code)
+	}
+	if !strings.Contains(errb.String(), "only loopback") {
+		t.Errorf("stderr = %q", errb.String())
+	}
+}

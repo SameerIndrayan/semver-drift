@@ -4,23 +4,29 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/SameerIndrayan/semver-drift/internal/analyze"
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/proxy"
 	"github.com/SameerIndrayan/semver-drift/internal/report"
+	"github.com/SameerIndrayan/semver-drift/internal/sample"
+	"github.com/SameerIndrayan/semver-drift/internal/server"
 )
 
 const usage = `semver-drift: API drift between Go module releases
 
 Usage:
   semver-drift diff [flags] <module> <old-version> <new-version>
+  semver-drift serve [flags]
   semver-drift version
 
 Exit status of diff: 0 compatible, 1 incompatible changes, 3 unknown
@@ -31,6 +37,12 @@ Flags:
   -cache DIR     download and extraction cache (default: user cache dir)
   -proxy URL     module proxy (default https://proxy.golang.org)
   -timeout DUR   overall time limit (default 5m)
+
+Flags of serve:
+  -addr ADDR     loopback address to listen on (default 127.0.0.1:7070)
+  -sample FILE   release-history sample (default data/sample/releases.json)
+  -origins LIST  comma-separated allowed origins
+                 (default https://pkg.go.dev,chrome-extension://*)
 `
 
 func main() {
@@ -45,6 +57,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "diff":
 		return runDiff(args[1:], stdout, stderr)
+	case "serve":
+		return runServe(args[1:], stderr)
 	case "version":
 		fmt.Fprintln(stdout, "semver-drift dev")
 		return 0
@@ -116,6 +130,41 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 		return 1
 	case drift.StatusUnknown:
 		return 3
+	}
+	return 0
+}
+
+func runServe(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var c common
+	c.register(fs)
+	addr := fs.String("addr", "127.0.0.1:7070", "loopback listen address")
+	samplePath := fs.String("sample", filepath.Join("data", "sample", "releases.json"), "release-history sample")
+	origins := fs.String("origins", "https://pkg.go.dev,chrome-extension://*", "allowed origins")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if err := server.CheckLoopback(*addr); err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	b, err := os.ReadFile(*samplePath)
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	var mods []sample.Module
+	if err := json.Unmarshal(b, &mods); err != nil {
+		fmt.Fprintln(stderr, "semver-drift: sample:", err)
+		return 2
+	}
+	srv := server.New(c.analyzer(), mods, strings.Split(*origins, ","))
+	fmt.Fprintf(stderr, "semver-drift: serving %d modules on http://%s/api/v1/\n", len(mods), *addr)
+	hs := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	if err := hs.ListenAndServe(); err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 1
 	}
 	return 0
 }

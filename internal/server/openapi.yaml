@@ -1,0 +1,112 @@
+openapi: 3.0.3
+info:
+  title: semver-drift local API
+  version: 0.1.0
+  description: >
+    Served by `semver-drift serve` on a loopback address only. Read by the
+    browser extension. Every error has the shape {"error": {"code", "message"}}.
+paths:
+  /api/v1/health:
+    get:
+      summary: Liveness check and number of modules in the sample.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: ok}
+                  modules: {type: integer}
+  /api/v1/history:
+    get:
+      summary: Releases of one sampled module and the verdict of each analysed pair.
+      parameters:
+        - {name: module, in: query, required: true, schema: {type: string}, example: github.com/spf13/cobra}
+      responses:
+        "200":
+          description: Release history.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/History"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/diff:
+    get:
+      summary: Compare two releases; analysed on first request, then cached in memory.
+      parameters:
+        - {name: module, in: query, required: true, schema: {type: string}}
+        - {name: from, in: query, required: true, schema: {type: string}, example: v1.7.0}
+        - {name: to, in: query, required: true, schema: {type: string}, example: v1.8.0}
+      responses:
+        "200":
+          description: Drift report.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Report"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/openapi.yaml:
+    get:
+      summary: This document.
+      responses:
+        "200": {description: OpenAPI description}
+components:
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: {type: string, enum: [bad_request, module_not_in_sample, host_not_allowed, origin_not_allowed]}
+                  message: {type: string}
+  schemas:
+    History:
+      type: object
+      properties:
+        module: {type: string}
+        license: {type: string}
+        releases:
+          type: array
+          items:
+            type: object
+            properties:
+              version: {type: string}
+              published: {type: string, format: date-time}
+        pairs:
+          type: array
+          items:
+            type: object
+            properties:
+              old: {type: string}
+              new: {type: string}
+              step: {type: string, enum: [patch, minor, major, v0, prerelease, invalid]}
+              status: {type: string, enum: [not_analysed, compatible, breaking, unknown]}
+              breaking: {type: integer}
+              violation: {type: boolean}
+    Report:
+      type: object
+      properties:
+        module: {type: string}
+        old: {type: string}
+        new: {type: string}
+        step: {type: string}
+        status: {type: string, enum: [compatible, breaking, unknown]}
+        errors: {type: array, items: {type: string}}
+        counts: {type: object, additionalProperties: {type: integer}}
+        changes:
+          type: array
+          items:
+            type: object
+            properties:
+              package: {type: string}
+              symbol: {type: string}
+              kind: {type: string, enum: [removed, signature-changed, type-changed, added, other]}
+              breaking: {type: boolean}
+              message: {type: string}
