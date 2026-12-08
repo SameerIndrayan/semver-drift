@@ -1,0 +1,153 @@
+{
+    "module": "github.com/stretchr/testify",
+    "old": "v1.9.0",
+    "new": "v1.10.0",
+    "step": "minor",
+    "status": "breaking",
+    "changes": [
+        {
+            "package": "github.com/stretchr/testify/mock",
+            "symbol": "FunctionalOptionsArgument",
+            "kind": "other",
+            "breaking": true,
+            "message": "old is comparable, new is not"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert",
+            "symbol": "(*Assertions).NotElementsMatch",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert",
+            "symbol": "(*Assertions).NotElementsMatchf",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert",
+            "symbol": "(*Assertions).NotErrorAs",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert",
+            "symbol": "(*Assertions).NotErrorAsf",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert",
+            "symbol": "NotElementsMatch",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert",
+            "symbol": "NotElementsMatchf",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert",
+            "symbol": "NotErrorAs",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert",
+            "symbol": "NotErrorAsf",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert",
+            "symbol": "PanicAssertionFunc",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/assert/yaml",
+            "symbol": "",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/mock",
+            "symbol": "InOrder",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/require",
+            "symbol": "(*Assertions).NotElementsMatch",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/require",
+            "symbol": "(*Assertions).NotElementsMatchf",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/require",
+            "symbol": "(*Assertions).NotErrorAs",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/require",
+            "symbol": "(*Assertions).NotErrorAsf",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/require",
+            "symbol": "NotElementsMatch",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/require",
+            "symbol": "NotElementsMatchf",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/require",
+            "symbol": "NotErrorAs",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "github.com/stretchr/testify/require",
+            "symbol": "NotErrorAsf",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        }
+    ],
+    "counts": {
+        "added": 19,
+        "other": 1
+    }
+}

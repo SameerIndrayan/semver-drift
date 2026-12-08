@@ -1,0 +1,6 @@
+{
+    "error": {
+        "code": "module_not_in_sample",
+        "message": "module example.com/none is not in the analysed sample"
+    }
+}

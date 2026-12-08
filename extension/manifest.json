@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "semver-drift",
+  "version": "0.1.0",
+  "description": "Shows a Go module's release-by-release API break history on pkg.go.dev, read from a local semver-drift server.",
+  "background": { "service_worker": "src/background.js" },
+  "host_permissions": ["http://127.0.0.1:7070/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://pkg.go.dev/*"],
+      "js": ["src/logic.js", "src/content.js"],
+      "css": ["src/panel.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

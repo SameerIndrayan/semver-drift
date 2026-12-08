@@ -1,0 +1,9 @@
+{
+  "name": "semver-drift-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser extension for semver-drift (Manifest V3, no framework, no dependencies)",
+  "scripts": {
+    "test": "node --test test/logic.test.js"
+  }
+}
