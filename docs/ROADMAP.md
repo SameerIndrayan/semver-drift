@@ -16,8 +16,9 @@ Next stages, one pull request each, roughly in this order:
 2. Proxy hardening (done): every zip is verified against the checksum
    database (sum.golang.org, or `GOSUMDB`) before extraction; a mismatch or
    an unreachable database makes the pair unknown.
-3. Persistent result store: write each pair's report to disk so the server
-   and the study survive restarts.
+3. Persistent result store (done): each compatible or breaking report is
+   one JSON file keyed `module@old..new`, read by the CLI, the server and
+   the analyzer before analysing; damaged files are analysed again.
 4. `history` command: analyse every pair of one module and print the
    timeline in the terminal.
 5. The study: run all patch and minor pairs of the sample, write the

@@ -41,7 +41,12 @@ semver-drift is built to answer two questions:
   checks, turning apidiff's messages into records (removed, signature
   changed, type changed, added), labelling each pair by semver step, the
   "unknown, never compatible" rule for releases that do not type-check, the
-  HTTP API and the extension.
+  on-disk report store, the HTTP API and the extension.
+- Every compatible or breaking report is written to disk as one JSON file
+  per pair (`<cache>/reports/<module>/@pairs/<old>..<new>.json`). The CLI,
+  the server and later the study read it before analysing, so a restart
+  does not repeat work. A damaged file is analysed again and replaced;
+  unknown results are not kept, so an outage is retried next time.
 - Details a data science student can follow: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 
 ## Architecture
@@ -62,6 +67,7 @@ flowchart LR
     VE[versions<br/>semver steps, retractions]
     SA[sample<br/>selection rule, history]
     AN[analyze<br/>one release pair]
+    ST[store<br/>one JSON report per pair]
     SV[server<br/>loopback REST API]
     CLI[cmd/semver-drift<br/>diff, serve]
   end
@@ -76,6 +82,8 @@ flowchart LR
   VE --> DR
   PX --> SA --> VE
   AN --> PX & SC & FE & SU & DR
+  AN <--> ST
+  SV --> ST
   CLI --> AN
   CLI --> SV --> AN
   SA -->|data/sample/releases.json| SV
@@ -92,7 +100,8 @@ flowchart LR
 | `internal/drift` | Runs apidiff, classifies each change, decides compatible / breaking / unknown |
 | `internal/versions` | Semver ordering, pre-release and pseudo-version filtering, retractions, step labels |
 | `internal/sample` | The selection rule and per-module release history |
-| `internal/analyze` | Download, extract, load and diff for one pair |
+| `internal/analyze` | Download, extract, load and diff for one pair; reads the store first and writes the result after |
+| `internal/store` | One JSON file per pair, keyed `module@old..new`, case-escaped paths, atomic rename on write, corrupt or stale files rejected |
 | `internal/server` | `GET /api/v1/health`, `/history`, `/diff`, `/openapi.yaml`; loopback only, Host and Origin checks |
 | `extension/` | Manifest V3 extension, no framework; logic tested with `node:test` |
 
@@ -119,7 +128,11 @@ dependencies; warm = sources already extracted, median of 5 runs):
 | github.com/stretchr/testify | v1.11.1..v1.12.0 | minor | breaking | 8 | 1047 | 783 |
 | gopkg.in/yaml.v3 | v3.0.0..v3.0.1 | patch | compatible | 0 | 552 | 414 |
 
-Median over the 6 pairs: 1017 ms cold, 792 ms warm. Offline fixture pair
+Median over the 6 pairs: 1017 ms cold, 792 ms warm. With the report store
+(2026-12-08, same machine), `semver-drift diff github.com/spf13/cobra v1.7.0
+v1.8.0` took 2.52 s the first time (including the checksum database
+lookups) and a median of 5.6 ms over 5 later runs, each a new process that
+read the stored report and printed the same output. Offline fixture pair
 (`go run ./cmd/bench`, also run in CI): 171 ms cold, 45 ms warm, with the 5
 incompatible changes worked out by hand in
 [testdata/fixtures/shapes/README.md](testdata/fixtures/shapes/README.md).
@@ -153,7 +166,13 @@ go build -o bin/semver-drift ./cmd/semver-drift
 # the test that queries the real sum.golang.org (skipped by default)
 SEMVER_DRIFT_NET=1 go test -run Real ./internal/sumcheck
 
-# local API for the extension (loopback only)
+# reports are stored under <cache>/reports; a second run of the same pair
+# prints the stored report (and its path on stderr). -store DIR moves the
+# store, -store off analyses every time
+./bin/semver-drift diff -store off github.com/spf13/cobra v1.7.0 v1.8.0
+
+# local API for the extension (loopback only); it reads the same store
+# and so keeps earlier results across restarts
 ./bin/semver-drift serve
 curl 'http://127.0.0.1:7070/api/v1/history?module=github.com/spf13/cobra'
 
@@ -190,7 +209,13 @@ to load its diff.
   default build context (the host OS and architecture) is checked.
 - The sample is the dependency list of one large project, not a random
   sample of Go modules.
-- The diff cache in the server is in memory only and is lost on restart.
+- A stored report is reused as long as its file passes the checks (format
+  number, pair, step, verdict consistent with its changes). After a change
+  to the analysis the format number has to be raised, or the store deleted,
+  or old verdicts are kept. A report is also reused under another `-sumdb`
+  setting than the one it was made with.
+- Unknown results are not stored, so a release that never type-checks is
+  analysed again on every run.
 - The checksum database is queried directly at `https://<name>`, not
   through the proxy's `/sumdb/` endpoint as the go command can. Modules
   matched by `GONOSUMDB` or `GOPRIVATE` are analysed unverified, as the go

@@ -128,7 +128,38 @@ appended to `cobra.go` inside the cached zip, the pair came out `unknown`.
 hard to analyse would quietly lower the break rate. Reporting the number of
 unknowns next to the rate keeps the denominator honest.
 
-## 5. The sample (population)
+## 5. Remembering results between runs
+
+The study will analyse a few thousand pairs at about a second each, and the
+server is restarted whenever the laptop is. So each finished report is
+written to a file named after its pair, for example
+`reports/github.com/spf13/cobra/@pairs/v1.7.0..v1.8.0.json`. Upper-case
+letters in module paths are written as `!` plus the lower-case letter (as
+the module proxy does), because macOS and Windows treat `Foo` and `foo` as
+the same file name.
+
+Think of it as a lab notebook with rules about which entries can be
+trusted:
+
+- **Only final answers are written down.** A pair that came out
+  `unknown` may have failed because a server was down for a minute, so it
+  is tried again next time instead of being recorded.
+- **A half-written page is never read.** The file is first written under a
+  temporary name and then renamed; a rename is all-or-nothing, so a crash
+  leaves either the old file or the new one.
+- **A page that does not add up is thrown away.** When reading, the file
+  must be valid JSON with the current format number, name the same module
+  and versions as the file name, have the step that the two versions imply,
+  and say "breaking" exactly when it lists an incompatible change. A file
+  that fails any check is deleted and the pair is analysed again.
+
+Measured on 2026-12-08 for cobra v1.7.0 -> v1.8.0: 2.52 s for the first
+run, a median of 5.6 ms for the five runs after it. When the file was cut
+off in the middle, the next run printed
+`re-analysing ...: corrupt stored report: unexpected end of JSON input`
+and wrote a good file again.
+
+## 6. The sample (population)
 
 The modules are the direct dependencies listed in the `go.mod` of
 Kubernetes v1.31.0, minus Kubernetes' own modules. That is a reproducible
@@ -136,7 +167,7 @@ rule, but it is a *convenience sample*: modules one big infrastructure
 project chose, which may be better maintained than the average module.
 Results should be read as "among these 76 modules", not "in Go".
 
-## 6. Planned: from "the API changed" to "your build breaks"
+## 7. Planned: from "the API changed" to "your build breaks"
 
 A raw diff over-warns: if `Legacy` was removed but you never call it, the
 upgrade is safe for you. The planned `usage` step lists every dependency
@@ -148,7 +179,7 @@ open-source projects, run the compiler, and compare:
   really failed to compile;
 - *recall* = of the upgrades that really failed, the share we flagged.
 
-## 7. Blind spots
+## 8. Blind spots
 
 - Behaviour changes with the same signature are invisible.
 - Only one build configuration (the host OS and architecture, no build
