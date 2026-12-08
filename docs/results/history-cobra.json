@@ -1,0 +1,1331 @@
+{
+  "module": "github.com/spf13/cobra",
+  "license": "Apache-2.0",
+  "releases": [
+    {
+      "version": "v0.0.1",
+      "published": "2017-10-12T18:25:33Z"
+    },
+    {
+      "version": "v0.0.2",
+      "published": "2018-03-21T14:39:34Z"
+    },
+    {
+      "version": "v0.0.3",
+      "published": "2018-04-27T13:45:50Z"
+    },
+    {
+      "version": "v0.0.4",
+      "published": "2019-03-21T00:05:52Z"
+    },
+    {
+      "version": "v0.0.5",
+      "published": "2019-06-07T14:48:23Z"
+    },
+    {
+      "version": "v0.0.6",
+      "published": "2020-02-20T06:29:50Z"
+    },
+    {
+      "version": "v0.0.7",
+      "published": "2020-03-27T20:38:32Z"
+    },
+    {
+      "version": "v1.0.0",
+      "published": "2020-04-10T19:56:28Z"
+    },
+    {
+      "version": "v1.1.0",
+      "published": "2020-10-14T15:53:09Z"
+    },
+    {
+      "version": "v1.1.1",
+      "published": "2020-10-18T18:59:26Z"
+    },
+    {
+      "version": "v1.1.2",
+      "published": "2021-02-10T01:39:00Z"
+    },
+    {
+      "version": "v1.1.3",
+      "published": "2021-02-10T19:41:09Z"
+    },
+    {
+      "version": "v1.2.0",
+      "published": "2021-07-01T15:49:30Z"
+    },
+    {
+      "version": "v1.2.1",
+      "published": "2021-07-02T15:25:47Z"
+    },
+    {
+      "version": "v1.3.0",
+      "published": "2021-12-14T18:22:51Z"
+    },
+    {
+      "version": "v1.4.0",
+      "published": "2022-03-10T15:19:35Z"
+    },
+    {
+      "version": "v1.5.0",
+      "published": "2022-06-21T02:06:17Z"
+    },
+    {
+      "version": "v1.6.0",
+      "published": "2022-10-10T23:06:30Z"
+    },
+    {
+      "version": "v1.6.1",
+      "published": "2022-10-24T16:59:25Z"
+    },
+    {
+      "version": "v1.7.0",
+      "published": "2023-03-22T22:41:51Z"
+    },
+    {
+      "version": "v1.8.0",
+      "published": "2023-11-02T15:23:08Z"
+    },
+    {
+      "version": "v1.8.1",
+      "published": "2024-06-01T10:31:11Z"
+    },
+    {
+      "version": "v1.9.0",
+      "published": "2025-02-15T18:17:48Z"
+    },
+    {
+      "version": "v1.9.1",
+      "published": "2025-02-16T23:42:04Z"
+    },
+    {
+      "version": "v1.10.0",
+      "published": "2025-08-31T23:15:08Z"
+    },
+    {
+      "version": "v1.10.1",
+      "published": "2025-09-01T16:19:51Z"
+    },
+    {
+      "version": "v1.10.2",
+      "published": "2025-12-03T23:51:15Z"
+    }
+  ],
+  "pairs": [
+    {
+      "old": "v0.0.1",
+      "new": "v0.0.2",
+      "step": "v0",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 6,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).CalledAs",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).InitDefaultVersionFlag",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).SetVersionTemplate",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).VersionTemplate",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.DisableFlagsInUseLine",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.Version",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v0.0.2",
+      "new": "v0.0.3",
+      "step": "v0",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 2,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.FParseErrWhitelist",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "FParseErrWhitelist",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v0.0.3",
+      "new": "v0.0.4",
+      "step": "v0",
+      "status": "breaking",
+      "violation": false,
+      "incompatible_changes": 1,
+      "compatible_changes": 2,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "FParseErrWhitelist.UnknownFlagsHandling",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ExactValidArgs",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "MousetrapDisplayDuration",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v0.0.4",
+      "new": "v0.0.5",
+      "step": "v0",
+      "status": "breaking",
+      "violation": false,
+      "incompatible_changes": 7,
+      "compatible_changes": 24,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "(*Project).CmdPath",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "(*Project).License",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "(*Project).SrcPath",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "NewProject",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "NewProjectFromPath",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Project.AbsPath",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Project.Name",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).ErrOrStderr",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenPowerShellCompletion",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenPowerShellCompletionFile",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).InOrStdin",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).MarkFlagDirname",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).MarkPersistentFlagDirname",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).MarkZshCompPositionalArgumentFile",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).MarkZshCompPositionalArgumentWords",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).PrintErr",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).PrintErrf",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).PrintErrln",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).SetErr",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).SetIn",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).SetOut",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "MarkFlagDirname",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "(*Project).Create",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Command",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Project.AbsolutePath",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Project.AppName",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Project.Copyright",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Project.Legal",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Project.PkgName",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Project.Viper",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/tpl",
+          "symbol": "",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v0.0.5",
+      "new": "v0.0.6",
+      "step": "v0",
+      "status": "breaking",
+      "violation": false,
+      "incompatible_changes": 1,
+      "compatible_changes": 3,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Execute",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func() to func() error"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).Context",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).ExecuteContext",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ErrSubCommandRequired",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v0.0.6",
+      "new": "v0.0.7",
+      "step": "v0",
+      "status": "breaking",
+      "violation": false,
+      "incompatible_changes": 1,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ErrSubCommandRequired",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        }
+      ]
+    },
+    {
+      "old": "v0.0.7",
+      "new": "v1.0.0",
+      "step": "v0",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 15,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenFishCompletion",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenFishCompletionFile",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).RegisterFlagCompletionFunc",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.ValidArgsFunction",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompDebug",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompDebugln",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompError",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompErrorln",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompDirective",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompDirectiveDefault",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompDirectiveError",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompDirectiveNoFileComp",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompDirectiveNoSpace",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompNoDescRequestCmd",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompRequestCmd",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.0.0",
+      "new": "v1.1.0",
+      "step": "minor",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 4,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenZshCompletionFileNoDesc",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenZshCompletionNoDesc",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompDirectiveFilterDirs",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompDirectiveFilterFileExt",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.1.0",
+      "new": "v1.1.1",
+      "step": "patch",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": []
+    },
+    {
+      "old": "v1.1.1",
+      "new": "v1.1.2",
+      "step": "patch",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 4,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenPowerShellCompletionFileWithDesc",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenPowerShellCompletionWithDesc",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CheckErr",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "WriteStringAndCheck",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.1.2",
+      "new": "v1.1.3",
+      "step": "patch",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": []
+    },
+    {
+      "old": "v1.1.3",
+      "new": "v1.2.0",
+      "step": "minor",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 6,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).ExecuteContextC",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenBashCompletionFileV2",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GenBashCompletionV2",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.CompletionOptions",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompletionOptions",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "NoFileCompletions",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.2.0",
+      "new": "v1.2.1",
+      "step": "patch",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": []
+    },
+    {
+      "old": "v1.2.1",
+      "new": "v1.3.0",
+      "step": "minor",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 4,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompletionOptions.HiddenDefaultCmd",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "MatchAll",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "CurDir",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "Mod",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.3.0",
+      "new": "v1.4.0",
+      "step": "minor",
+      "status": "breaking",
+      "violation": true,
+      "incompatible_changes": 2,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra/cobra/cmd",
+          "symbol": "",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        },
+        {
+          "package": "github.com/spf13/cobra/cobra/tpl",
+          "symbol": "",
+          "kind": "removed",
+          "breaking": true,
+          "message": "removed"
+        }
+      ]
+    },
+    {
+      "old": "v1.4.0",
+      "new": "v1.5.0",
+      "step": "minor",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 6,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).MarkFlagsMutuallyExclusive",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).MarkFlagsRequiredTogether",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).SetContext",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "AppendActiveHelp",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "FixedCompletions",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "GetActiveHelpConfig",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.5.0",
+      "new": "v1.6.0",
+      "step": "minor",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 14,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).AddGroup",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).AllChildCommandsHaveGroup",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).ContainsGroup",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).Groups",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).InitDefaultCompletionCmd",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).SetCompletionCommandGroupID",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).SetHelpCommandGroupID",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).ValidateFlagGroups",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).ValidateRequiredFlags",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.GroupID",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "EnableCaseInsensitive",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "FlagSetByCobraAnnotation",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Group",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "OnFinalize",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.6.0",
+      "new": "v1.6.1",
+      "step": "patch",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": []
+    },
+    {
+      "old": "v1.6.1",
+      "new": "v1.7.0",
+      "step": "minor",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 1,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "ShellCompDirectiveKeepOrder",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.7.0",
+      "new": "v1.8.0",
+      "step": "minor",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 6,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).ErrPrefix",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GetFlagCompletionFunc",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).MarkFlagsOneRequired",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).SetErrPrefix",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CommandDisplayNameAnnotation",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "EnableTraverseRunHooks",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.8.0",
+      "new": "v1.8.1",
+      "step": "patch",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": []
+    },
+    {
+      "old": "v1.8.1",
+      "new": "v1.9.0",
+      "step": "minor",
+      "status": "breaking",
+      "violation": true,
+      "incompatible_changes": 5,
+      "compatible_changes": 5,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GetFlagCompletionFunc",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(string) (func(*Command, []string, string) ([]string, ShellCompDirective), bool) to func(string) (CompletionFunc, bool)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).InitDefaultCompletionCmd",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func() to func(...string)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).RegisterFlagCompletionFunc",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(string, func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective)) error to func(string, CompletionFunc) error"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.ValidArgsFunction",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(*Command, []string, string) ([]string, ShellCompDirective) to CompletionFunc"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "FixedCompletions",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func([]string, ShellCompDirective) func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective) to func([]string, ShellCompDirective) CompletionFunc"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).DisplayName",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Completion",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompletionFunc",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompletionWithDesc",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "SliceValue",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.9.0",
+      "new": "v1.9.1",
+      "step": "patch",
+      "status": "breaking",
+      "violation": true,
+      "incompatible_changes": 5,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GetFlagCompletionFunc",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(string) (CompletionFunc, bool) to func(string) (func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective), bool)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).RegisterFlagCompletionFunc",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(string, CompletionFunc) error to func(string, func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective)) error"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.ValidArgsFunction",
+          "kind": "type-changed",
+          "breaking": true,
+          "message": "changed from CompletionFunc to func(*Command, []string, string) ([]string, ShellCompDirective)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompletionFunc",
+          "kind": "type-changed",
+          "breaking": true,
+          "message": "changed from CompletionFunc to func(*Command, []string, string) ([]string, ShellCompDirective)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "FixedCompletions",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func([]string, ShellCompDirective) CompletionFunc to func([]string, ShellCompDirective) func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective)"
+        }
+      ]
+    },
+    {
+      "old": "v1.9.1",
+      "new": "v1.10.0",
+      "step": "minor",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 2,
+      "from_store": true,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*CompletionOptions).SetDefaultShellCompDirective",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompletionOptions.DefaultShellCompDirective",
+          "kind": "added",
+          "breaking": false,
+          "message": "added"
+        }
+      ]
+    },
+    {
+      "old": "v1.10.0",
+      "new": "v1.10.1",
+      "step": "patch",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": []
+    },
+    {
+      "old": "v1.10.1",
+      "new": "v1.10.2",
+      "step": "patch",
+      "status": "compatible",
+      "violation": false,
+      "incompatible_changes": 0,
+      "compatible_changes": 0,
+      "from_store": true,
+      "changes": []
+    }
+  ],
+  "summary": {
+    "releases": 27,
+    "violations": 3,
+    "pairs": 26,
+    "compatible": 19,
+    "breaking": 7,
+    "unknown": 0,
+    "steps": {
+      "minor": {
+        "pairs": 10,
+        "compatible": 8,
+        "breaking": 2,
+        "unknown": 0
+      },
+      "patch": {
+        "pairs": 9,
+        "compatible": 8,
+        "breaking": 1,
+        "unknown": 0
+      },
+      "v0": {
+        "pairs": 7,
+        "compatible": 3,
+        "breaking": 4,
+        "unknown": 0
+      }
+    }
+  }
+}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
@@ -21,7 +22,10 @@ import (
 )
 
 // Analyzer holds the proxy client and the directory where sources are
-// extracted.
+// extracted. Diff may be called from several goroutines at once: each
+// release is downloaded, verified, extracted and loaded at most once at a
+// time, and a release loaded successfully is kept in memory for later pairs
+// (consecutive pairs share a release).
 type Analyzer struct {
 	Proxy  *proxy.Client
 	SrcDir string
@@ -36,14 +40,17 @@ type Analyzer struct {
 	Store *store.Store
 	// Logf, when set, receives notes about the store (a rejected file, a
 	// failed write). Store problems never fail an analysis.
-	Logf    func(format string, args ...any)
+	Logf func(format string, args ...any)
+
+	mu      sync.Mutex
 	surface map[string]*surface.Surface // in-process cache of loaded releases
+	busy    map[string]*sync.Mutex      // one lock per release being prepared
 }
 
 // New returns an analyzer that keeps downloads and extracted sources under
 // cacheDir.
 func New(client *proxy.Client, cacheDir string) *Analyzer {
-	return &Analyzer{Proxy: client, SrcDir: filepath.Join(cacheDir, "src"), surface: map[string]*surface.Surface{}}
+	return &Analyzer{Proxy: client, SrcDir: filepath.Join(cacheDir, "src")}
 }
 
 // Timing records where the time of one Diff call went.
@@ -82,15 +89,8 @@ func (a *Analyzer) Diff(ctx context.Context, module, old, new string) (*drift.Re
 			a.logf("reading stored report: %v", err)
 		}
 	}
-	t0 := time.Now()
-	oldDir, oldErr := a.fetch(ctx, module, old)
-	newDir, newErr := a.fetch(ctx, module, new)
-	tm.Fetch = time.Since(t0)
-
-	t1 := time.Now()
-	so := a.load(oldDir, oldErr, module, old)
-	sn := a.load(newDir, newErr, module, new)
-	tm.Load = time.Since(t1)
+	so, oldErr := a.release(ctx, module, old, &tm)
+	sn, newErr := a.release(ctx, module, new, &tm)
 
 	t2 := time.Now()
 	r := drift.Compare(so, sn)
@@ -110,6 +110,43 @@ func (a *Analyzer) logf(format string, args ...any) {
 	if a.Logf != nil {
 		a.Logf(format, args...)
 	}
+}
+
+// release returns the loaded API of module@version, from memory if this
+// analyzer loaded it before, and the download error if there was one. Two
+// goroutines asking for the same release wait for each other instead of
+// downloading and extracting it twice. Fetch and load times are added to tm.
+func (a *Analyzer) release(ctx context.Context, module, version string, tm *Timing) (*surface.Surface, error) {
+	key := module + "@" + version
+	a.mu.Lock()
+	if a.surface == nil {
+		a.surface = map[string]*surface.Surface{}
+	}
+	if a.busy == nil {
+		a.busy = map[string]*sync.Mutex{}
+	}
+	l := a.busy[key]
+	if l == nil {
+		l = new(sync.Mutex)
+		a.busy[key] = l
+	}
+	a.mu.Unlock()
+
+	l.Lock()
+	defer l.Unlock()
+	a.mu.Lock()
+	s, ok := a.surface[key]
+	a.mu.Unlock()
+	if ok {
+		return s, nil
+	}
+	t0 := time.Now()
+	dir, err := a.fetch(ctx, module, version)
+	tm.Fetch += time.Since(t0)
+	t1 := time.Now()
+	s = a.load(dir, err, module, version)
+	tm.Load += time.Since(t1)
+	return s, err
 }
 
 func (a *Analyzer) fetch(ctx context.Context, module, version string) (string, error) {
@@ -151,11 +188,9 @@ func (a *Analyzer) verify(ctx context.Context, zipFile, module, version string) 
 	return err
 }
 
+// load type-checks an extracted release. Only a release that loaded
+// without errors is remembered, so a failure is retried by the next pair.
 func (a *Analyzer) load(dir string, fetchErr error, module, version string) *surface.Surface {
-	key := module + "@" + version
-	if s, ok := a.surface[key]; ok {
-		return s
-	}
 	if fetchErr != nil {
 		return &surface.Surface{Module: module, Version: version, Errors: []string{fetchErr.Error()}}
 	}
@@ -163,6 +198,8 @@ func (a *Analyzer) load(dir string, fetchErr error, module, version string) *sur
 	if err != nil {
 		return &surface.Surface{Module: module, Version: version, Errors: []string{err.Error()}}
 	}
-	a.surface[key] = s
+	a.mu.Lock()
+	a.surface[module+"@"+version] = s
+	a.mu.Unlock()
 	return s
 }

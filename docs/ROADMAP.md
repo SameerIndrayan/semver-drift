@@ -19,8 +19,9 @@ Next stages, one pull request each, roughly in this order:
 3. Persistent result store (done): each compatible or breaking report is
    one JSON file keyed `module@old..new`, read by the CLI, the server and
    the analyzer before analysing; damaged files are analysed again.
-4. `history` command: analyse every pair of one module and print the
-   timeline in the terminal.
+4. `history` command (done): every consecutive pair of one module with a
+   job limit, a text timeline and JSON; hand-worked three-release fixture;
+   run on gopkg.in/yaml.v3 and github.com/spf13/cobra.
 5. The study: run all patch and minor pairs of the sample, write the
    findings table (break share for v1+ patch, v1+ minor, and v0, with
    module, release and unknown counts) and put it in the README.

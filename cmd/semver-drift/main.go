@@ -16,6 +16,7 @@ import (
 
 	"github.com/SameerIndrayan/semver-drift/internal/analyze"
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
+	"github.com/SameerIndrayan/semver-drift/internal/history"
 	"github.com/SameerIndrayan/semver-drift/internal/proxy"
 	"github.com/SameerIndrayan/semver-drift/internal/report"
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
@@ -28,11 +29,15 @@ const usage = `semver-drift: API drift between Go module releases
 
 Usage:
   semver-drift diff [flags] <module> <old-version> <new-version>
+  semver-drift history [flags] <module>
   semver-drift serve [flags]
   semver-drift version
 
 Exit status of diff: 0 compatible, 1 incompatible changes, 3 unknown
 (a release could not be downloaded or type-checked), 2 usage error.
+history uses the same codes over all pairs of the module: 1 if any pair is
+breaking, else 3 if any is unknown, else 0; 2 also when the release list
+cannot be read.
 
 Flags:
   -json          print the report as JSON
@@ -48,6 +53,17 @@ Flags:
                  (default CACHE/reports; "off" analyses every time). A pair
                  found there is not analysed again; a damaged file is
                  analysed again and replaced. Unknown results are not kept.
+
+Flags of history (besides the ones above):
+  -jobs N        pairs analysed at the same time (default 4)
+  -depsdev URL   deps.dev API for publication dates and the licence
+                 (default https://api.deps.dev; "off" skips them)
+  -timeout DUR   overall time limit (default 30m for history)
+
+history reads the module's release list from the proxy (tagged releases
+of this module path, without pre-releases, pseudo-versions and retracted
+versions), analyses every consecutive pair, prints a timeline (or JSON
+with -json) on stdout and one progress line per pair on stderr.
 
 Flags of serve:
   -addr ADDR     loopback address to listen on (default 127.0.0.1:7070)
@@ -68,6 +84,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "diff":
 		return runDiff(args[1:], stdout, stderr)
+	case "history":
+		return runHistory(args[1:], stdout, stderr)
 	case "serve":
 		return runServe(args[1:], stderr)
 	case "version":
@@ -90,10 +108,10 @@ type common struct {
 	timeout time.Duration
 }
 
-func (c *common) register(fs *flag.FlagSet) {
+func (c *common) register(fs *flag.FlagSet, timeout time.Duration) {
 	fs.StringVar(&c.cache, "cache", defaultCache(), "cache directory")
 	fs.StringVar(&c.proxy, "proxy", "https://proxy.golang.org", "module proxy URL")
-	fs.DurationVar(&c.timeout, "timeout", 5*time.Minute, "overall time limit")
+	fs.DurationVar(&c.timeout, "timeout", timeout, "overall time limit")
 	fs.StringVar(&c.sumdb, "sumdb", os.Getenv("GOSUMDB"), "checksum database (GOSUMDB syntax; off disables)")
 	fs.StringVar(&c.store, "store", "", `report store directory (default CACHE/reports; "off" disables)`)
 }
@@ -141,7 +159,7 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("diff", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var c common
-	c.register(fs)
+	c.register(fs, 5*time.Minute)
 	asJSON := fs.Bool("json", false, "print JSON")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -188,7 +206,7 @@ func runServe(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var c common
-	c.register(fs)
+	c.register(fs, 5*time.Minute)
 	addr := fs.String("addr", "127.0.0.1:7070", "loopback listen address")
 	samplePath := fs.String("sample", filepath.Join("data", "sample", "releases.json"), "release-history sample")
 	origins := fs.String("origins", "https://pkg.go.dev,chrome-extension://*", "allowed origins")
@@ -221,6 +239,66 @@ func runServe(args []string, stderr io.Writer) int {
 	if err := hs.ListenAndServe(); err != nil {
 		fmt.Fprintln(stderr, "semver-drift:", err)
 		return 1
+	}
+	return 0
+}
+
+func runHistory(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("history", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var c common
+	c.register(fs, 30*time.Minute)
+	asJSON := fs.Bool("json", false, "print JSON")
+	jobs := fs.Int("jobs", 4, "pairs analysed at the same time")
+	depsdev := fs.String("depsdev", "https://api.deps.dev", `deps.dev API URL ("off" skips it)`)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 1 || *jobs < 1 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	mod := fs.Arg(0)
+	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
+	defer cancel()
+	a, err := c.analyzer(stderr)
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	a.Proxy.DepsDevURL = *depsdev
+	if *depsdev == "off" {
+		a.Proxy.DepsDevURL = ""
+	}
+	m := sample.History(ctx, a.Proxy, mod)
+	if m.Error == "" && len(m.Releases) > 0 {
+		fmt.Fprintf(stderr, "semver-drift: %s: %d releases, %d pairs to analyse with %d jobs\n", mod, len(m.Releases), len(m.Pairs), *jobs)
+	}
+	tl, err := history.Build(ctx, a, m, history.Options{Jobs: *jobs, Progress: func(done, total int, p history.Pair) {
+		note := ""
+		if p.FromStore {
+			note = " (stored)"
+		}
+		fmt.Fprintf(stderr, "semver-drift: [%d/%d] %s..%s %s %s%s\n", done, total, p.Old, p.New, p.Step, p.Status, note)
+	}})
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	if *asJSON {
+		err = report.JSON(stdout, tl)
+	} else {
+		err = report.Timeline(stdout, tl)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	switch {
+	case tl.Summary.Breaking > 0:
+		return 1
+	case tl.Summary.Unknown > 0:
+		return 3
 	}
 	return 0
 }

@@ -48,7 +48,7 @@ func TestDiffEndToEnd(t *testing.T) {
 	if _, _, err := a.Diff(context.Background(), "example.com/shapes", "v1.0.0", "v1.1.0"); err != nil {
 		t.Fatal(err)
 	}
-	if n := srv.Hits["/example.com/shapes/@v/v1.0.0.zip"]; n != 1 {
+	if n := srv.Hits("/example.com/shapes/@v/v1.0.0.zip"); n != 1 {
 		t.Errorf("zip fetched %d times, want 1", n)
 	}
 }
@@ -129,7 +129,7 @@ func TestDiffChecksumMismatchIsUnknown(t *testing.T) {
 	if _, _, err := a.Diff(context.Background(), "example.com/shapes", "v1.0.0", "v1.1.0"); err != nil {
 		t.Fatal(err)
 	}
-	if n := srv.Hits["/example.com/shapes/@v/v1.1.0.zip"]; n != 2 {
+	if n := srv.Hits("/example.com/shapes/@v/v1.1.0.zip"); n != 2 {
 		t.Errorf("v1.1.0 zip fetched %d times, want 2", n)
 	}
 }
@@ -186,13 +186,7 @@ func newWithStore(t *testing.T, srv *testproxy.Server, st *store.Store, logs *[]
 	return a
 }
 
-func hitTotal(srv *testproxy.Server) int {
-	n := 0
-	for _, h := range srv.Hits {
-		n += h
-	}
-	return n
-}
+func hitTotal(srv *testproxy.Server) int { return srv.TotalHits() }
 
 func TestDiffStoredReportSkipsAnalysis(t *testing.T) {
 	_, srv := fixtureProxy(t)
@@ -245,7 +239,7 @@ func TestDiffCorruptStoredReportIsReanalysed(t *testing.T) {
 	if tm.FromStore || r.Status != drift.StatusBreaking || len(r.Breaking()) != 5 {
 		t.Fatalf("from_store=%v status=%s breaking=%d", tm.FromStore, r.Status, len(r.Breaking()))
 	}
-	if n := srv.Hits["/example.com/shapes/@v/v1.0.0.zip"]; n != 1 {
+	if n := srv.Hits("/example.com/shapes/@v/v1.0.0.zip"); n != 1 {
 		t.Errorf("zip fetched %d times, want 1 (re-analysed)", n)
 	}
 	if len(logs) != 1 || !strings.Contains(logs[0], "re-analysing example.com/shapes@v1.0.0..v1.1.0") ||
@@ -280,5 +274,37 @@ func TestDiffUnknownIsNotStored(t *testing.T) {
 	}
 	if _, err := st.Get("example.com/shapes", "v1.0.0", "v1.1.0"); err != nil {
 		t.Errorf("not stored after recovery: %v", err)
+	}
+}
+
+// Several goroutines analysing pairs that share releases (as history does)
+// must each get the full result, and every release must be downloaded once.
+func TestDiffConcurrentCallsShareReleases(t *testing.T) {
+	a, srv := fixtureProxy(t)
+	const n = 8
+	reports := make([]*drift.Report, n)
+	errs := make([]error, n)
+	done := make(chan int)
+	for i := 0; i < n; i++ {
+		go func(i int) {
+			reports[i], _, errs[i] = a.Diff(context.Background(), "example.com/shapes", "v1.0.0", "v1.1.0")
+			done <- i
+		}(i)
+	}
+	for i := 0; i < n; i++ {
+		<-done
+	}
+	for i := range reports {
+		if errs[i] != nil {
+			t.Fatal(errs[i])
+		}
+		if reports[i].Status != drift.StatusBreaking || len(reports[i].Breaking()) != 5 || len(reports[i].Changes) != 9 {
+			t.Errorf("call %d: status=%s breaking=%d changes=%d", i, reports[i].Status, len(reports[i].Breaking()), len(reports[i].Changes))
+		}
+	}
+	for _, v := range []string{"v1.0.0", "v1.1.0"} {
+		if got := srv.Hits("/example.com/shapes/@v/" + v + ".zip"); got != 1 {
+			t.Errorf("%s zip fetched %d times, want 1", v, got)
+		}
 	}
 }

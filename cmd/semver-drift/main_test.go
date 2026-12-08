@@ -222,3 +222,152 @@ func TestDiffStoreOff(t *testing.T) {
 		t.Errorf("default store not under the cache: %v", err)
 	}
 }
+
+// tallyServers serves the three releases of testdata/fixtures/tally from a
+// fake proxy and a checksum database that agrees with it, and returns the
+// flags that point the command at both, with deps.dev turned off.
+func tallyServers(t *testing.T) []string {
+	t.Setenv("GONOSUMDB", "")
+	t.Setenv("GOPRIVATE", "")
+	fx := filepath.Join("..", "..", "testdata", "fixtures", "tally")
+	srv := testproxy.New(t, "example.com/tally", []testproxy.Release{
+		{Version: "v1.0.0", Dir: filepath.Join(fx, "v1.0.0")},
+		{Version: "v1.0.1", Dir: filepath.Join(fx, "v1.0.1")},
+		{Version: "v1.1.0", Dir: filepath.Join(fx, "v1.1.0")},
+	})
+	db := testproxy.NewSumDB(t, "sum.test", srv.GoSum)
+	return []string{"-proxy", srv.URL, "-sumdb", db.GOSUMDB(), "-depsdev", "off"}
+}
+
+// The timeline worked out by hand in testdata/fixtures/tally/README.md.
+const tallyTimeline = `example.com/tally: 3 releases, 2 pairs
+
+  v1.0.0
+    |  patch  compatible
+  v1.0.1
+    |  minor  BREAKING  1 incompatible, 2 compatible changes  <- semver violation
+    |    - (*Counter).Add: changed from func(int) to func(int64)
+  v1.1.0
+
+2 pairs: 1 compatible, 1 breaking, 0 unknown; 1 semver violation
+  patch  1 pair: 1 compatible, 0 breaking, 0 unknown
+  minor  1 pair: 0 compatible, 1 breaking, 0 unknown
+`
+
+func TestHistoryCommandText(t *testing.T) {
+	flags := tallyServers(t)
+	cache := t.TempDir()
+	args := append(append([]string{"history"}, flags...), "-cache", cache, "-jobs", "2", "example.com/tally")
+	var out, errb bytes.Buffer
+	if code := run(args, &out, &errb); code != 1 {
+		t.Fatalf("exit %d, want 1 (a breaking pair); stderr %s", code, errb.String())
+	}
+	if out.String() != tallyTimeline {
+		t.Errorf("got:\n%s\nwant:\n%s", out.String(), tallyTimeline)
+	}
+	for _, want := range []string{
+		"example.com/tally: 3 releases, 2 pairs to analyse with 2 jobs",
+		"v1.0.0..v1.0.1 patch compatible\n",
+		"v1.0.1..v1.1.0 minor breaking\n",
+		"[2/2]",
+	} {
+		if !strings.Contains(errb.String(), want) {
+			t.Errorf("stderr lacks %q:\n%s", want, errb.String())
+		}
+	}
+
+	// A second run reads both pairs from the report store and prints the
+	// same timeline.
+	out.Reset()
+	errb.Reset()
+	if code := run(args, &out, &errb); code != 1 || out.String() != tallyTimeline {
+		t.Fatalf("second run: exit %d\n%s", code, out.String())
+	}
+	if n := strings.Count(errb.String(), "(stored)"); n != 2 {
+		t.Errorf("%d pairs read from the store, want 2:\n%s", n, errb.String())
+	}
+}
+
+func TestHistoryCommandJSON(t *testing.T) {
+	flags := tallyServers(t)
+	args := append(append([]string{"history", "-json"}, flags...), "-cache", t.TempDir(), "example.com/tally")
+	var out, errb bytes.Buffer
+	if code := run(args, &out, &errb); code != 1 {
+		t.Fatalf("exit %d, stderr %s", code, errb.String())
+	}
+	var tl struct {
+		Module   string
+		Releases []struct{ Version string }
+		Pairs    []struct {
+			Old, New, Step, Status string
+			Violation              bool
+			Incompatible           int `json:"incompatible_changes"`
+			Compatible             int `json:"compatible_changes"`
+			Changes                []struct{ Symbol, Kind string }
+		}
+		Summary struct {
+			Releases, Pairs, Compatible, Breaking, Unknown, Violations int
+			Steps                                                      map[string]struct{ Pairs, Breaking int }
+		}
+	}
+	if err := json.Unmarshal(out.Bytes(), &tl); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if tl.Module != "example.com/tally" || len(tl.Releases) != 3 || len(tl.Pairs) != 2 {
+		t.Fatalf("timeline = %+v", tl)
+	}
+	p0, p1 := tl.Pairs[0], tl.Pairs[1]
+	if p0.Old != "v1.0.0" || p0.Step != "patch" || p0.Status != "compatible" || len(p0.Changes) != 0 {
+		t.Errorf("pair 0 = %+v", p0)
+	}
+	if p1.Old != "v1.0.1" || p1.New != "v1.1.0" || p1.Step != "minor" || p1.Status != "breaking" || !p1.Violation ||
+		p1.Incompatible != 1 || p1.Compatible != 2 || len(p1.Changes) != 3 || p1.Changes[0].Kind != "signature-changed" {
+		t.Errorf("pair 1 = %+v", p1)
+	}
+	s := tl.Summary
+	if s.Releases != 3 || s.Pairs != 2 || s.Compatible != 1 || s.Breaking != 1 || s.Unknown != 0 || s.Violations != 1 ||
+		s.Steps["patch"].Pairs != 1 || s.Steps["minor"].Breaking != 1 || len(s.Steps) != 2 {
+		t.Errorf("summary = %+v", s)
+	}
+}
+
+func TestHistoryCommandErrors(t *testing.T) {
+	flags := tallyServers(t)
+	var out, errb bytes.Buffer
+	// A module the proxy does not have: the release list cannot be read.
+	if code := run(append(append([]string{"history"}, flags...), "-cache", t.TempDir(), "example.com/absent"), &out, &errb); code != 2 {
+		t.Errorf("unknown module: exit %d, want 2", code)
+	}
+	if !strings.Contains(errb.String(), "list example.com/absent") {
+		t.Errorf("stderr = %q", errb.String())
+	}
+	if code := run([]string{"history", "-jobs", "0", "example.com/tally"}, &out, &errb); code != 2 {
+		t.Errorf("-jobs 0: exit %d, want 2", code)
+	}
+	if code := run([]string{"history"}, &out, &errb); code != 2 {
+		t.Errorf("no module: exit %d, want 2", code)
+	}
+}
+
+func TestHistoryCommandUnknownExits3(t *testing.T) {
+	fx := filepath.Join("..", "..", "testdata", "fixtures", "broken")
+	srv := testproxy.New(t, "example.com/broken", []testproxy.Release{
+		{Version: "v1.0.0", Dir: fx},
+		{Version: "v1.0.1", Dir: fx},
+	})
+	var out, errb bytes.Buffer
+	code := run([]string{"history", "-proxy", srv.URL, "-sumdb", "off", "-depsdev", "off", "-cache", t.TempDir(),
+		"example.com/broken"}, &out, &errb)
+	if code != 3 {
+		t.Fatalf("exit %d, want 3; stderr %s", code, errb.String())
+	}
+	for _, want := range []string{
+		"example.com/broken: 2 releases, 1 pair\n",
+		"    |  patch  UNKNOWN\n    |    error: v1.0.0: broken.go:6:28: undefined: undefinedName\n",
+		"1 pair: 0 compatible, 0 breaking, 1 unknown; 0 semver violations",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
