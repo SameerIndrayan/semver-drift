@@ -1,0 +1,112 @@
+# How semver-drift works
+
+This note explains the method without assuming you write Go. Think of it as
+a measurement pipeline: define the population, collect observations, apply a
+labelling rule, and count.
+
+## 1. Versions and the promise semver makes
+
+A Go module release has a version like `v1.4.2` = major.minor.patch.
+Semantic versioning (semver) attaches a promise to each kind of step:
+
+| Step | Example | What may change in the public API |
+|---|---|---|
+| patch | v1.4.2 -> v1.4.3 | nothing (bug fixes only) |
+| minor | v1.4.3 -> v1.5.0 | additions only; nothing removed or changed |
+| major | v1 -> v2 | anything; Go requires a new module path (`.../v2`) |
+| v0 | v0.3.1 -> v0.4.0 | anything; before v1.0.0 there is no promise |
+
+So a *violation* is an incompatible change in a patch or minor step of a
+module at v1 or later. Changes in v0 steps are counted separately because
+nobody promised otherwise.
+
+What is left out, and why:
+
+- **Pre-releases** (`v1.5.0-rc.1`) and **pseudo-versions**
+  (`v0.0.0-20240101120000-abcdef123456`, a commit without a tag) are not
+  releases people are told to rely on.
+- **`+incompatible`** versions are v2+ tags of modules that never adopted a
+  `/v2` path; they live outside the normal rules.
+- **Retracted** versions: authors can mark a release as withdrawn in the
+  `go.mod` of a later release (`retract v1.0.5`). The go command reads the
+  retractions from the highest release, and so does this tool.
+
+After filtering, releases are sorted by semver order (not by date, and not
+by string order: `v1.10.0` comes after `v1.9.0`) and each neighbouring pair
+becomes one observation.
+
+## 2. What counts as an incompatible change
+
+The *exported API* of a Go package is every name starting with a capital
+letter: functions, types, methods, fields, constants, variables. A change is
+incompatible if some correct program that uses the old API could stop
+compiling with the new one. Examples from the hand-written fixture in
+`testdata/fixtures/shapes`:
+
+- removing `func Legacy()` - callers break;
+- changing `Scale(s Shape, f int)` to `f float64` - a call with an `int`
+  variable breaks;
+- adding a method to interface `Shape` - other people's types that
+  implemented `Shape` no longer do;
+- turning untyped constant `Pi = 3.14159` into `Pi float64 = 3.14159` -
+  `var x float32 = units.Pi` breaks;
+- renaming `Circle` to `Disc` - the old name is gone (shows up as one
+  removal and one addition).
+
+Adding a new function or a new struct field counts as compatible.
+
+The rules are applied by `golang.org/x/exp/apidiff`, written by the Go team.
+It needs fully type-checked packages, so the tool:
+
+1. downloads the release's source zip from the module proxy;
+2. checks every entry before writing it (no `../` paths, no symlinks, no
+   duplicates that differ only by case, size limits);
+3. runs the Go type checker on every package other modules can import
+   (packages under `internal/` are skipped: nobody else can import them).
+   Nothing from the module is executed: cgo is off and only `go list` and
+   the type checker run.
+
+## 3. Three possible verdicts per pair
+
+- **compatible** - both releases type-checked and apidiff found no
+  incompatible change;
+- **breaking** - at least one incompatible change;
+- **unknown** - either release failed to download or type-check, or apidiff
+  itself failed.
+
+"Unknown" is never counted as compatible. If it were, every release that is
+hard to analyse would quietly lower the break rate. Reporting the number of
+unknowns next to the rate keeps the denominator honest.
+
+## 4. The sample (population)
+
+The modules are the direct dependencies listed in the `go.mod` of
+Kubernetes v1.31.0, minus Kubernetes' own modules. That is a reproducible
+rule, but it is a *convenience sample*: modules one big infrastructure
+project chose, which may be better maintained than the average module.
+Results should be read as "among these 76 modules", not "in Go".
+
+## 5. Planned: from "the API changed" to "your build breaks"
+
+A raw diff over-warns: if `Legacy` was removed but you never call it, the
+upgrade is safe for you. The planned `usage` step lists every dependency
+symbol your code references (with file and line), and `impact` intersects
+that list with the diff. The evaluation will apply real upgrades to pinned
+open-source projects, run the compiler, and compare:
+
+- *precision* = of the upgrades we flagged as breaking, the share that
+  really failed to compile;
+- *recall* = of the upgrades that really failed, the share we flagged.
+
+## 6. Blind spots
+
+- Behaviour changes with the same signature are invisible.
+- Only one build configuration (the host OS and architecture, no build
+  tags) is checked; a symbol defined only in `foo_windows.go` is not seen on
+  Linux.
+- Type aliases are resolved to their target before comparison (a workaround
+  for an apidiff crash), so a named type that becomes an alias of a function
+  type is reported as a change, though most code that uses it still
+  compiles.
+- Some incompatible changes in apidiff's sense (adding an interface method,
+  a type losing comparability) break only rare kinds of use.

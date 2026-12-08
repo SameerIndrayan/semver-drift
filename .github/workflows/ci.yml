@@ -23,6 +23,8 @@ jobs:
         run: go test -race -count=1 ./...
       - name: build
         run: go build -o bin/semver-drift ./cmd/semver-drift
+      - name: benchmark (offline fixture pair)
+        run: go run ./cmd/bench
 
   extension:
     runs-on: ubuntu-latest

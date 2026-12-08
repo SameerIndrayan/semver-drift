@@ -1,0 +1,36 @@
+# Roadmap
+
+The foundation (this first stage) is on `main`: release metadata from the
+proxy and deps.dev with a committed sample, safe download and extraction,
+type-checked API loading, apidiff classification, the `diff` and `serve`
+commands, a loopback HTTP API with an OpenAPI description, the extension's
+logic with `node:test`, an offline and a real benchmark, and CI on push and
+pull request.
+
+Next stages, one pull request each, roughly in this order:
+
+1. Version edge cases: `/vN` module paths across majors, `+incompatible`,
+   pseudo-version and pre-release tests against real lists from the sample.
+2. Proxy hardening: verify zip hashes against the checksum database
+   (sum.golang.org), and a test for a corrupt zip served by the proxy.
+3. Persistent result store: write each pair's report to disk so the server
+   and the study survive restarts.
+4. `history` command: analyse every pair of one module and print the
+   timeline in the terminal.
+5. The study: run all patch and minor pairs of the sample, write the
+   findings table (break share for v1+ patch, v1+ minor, and v0, with
+   module, release and unknown counts) and put it in the README.
+6. Hand-labelled set of release pairs and the agreement figure, with
+   disagreements listed.
+7. `usage` package: every dependency symbol a project references, with file
+   and line; embedded types, method values, generics and aliases.
+8. `impact` command: intersect usage with a proposed upgrade's changes;
+   text, JSON and CI exit code.
+9. Warning reduction: usage-matched warnings versus raw diff on real
+   projects, with missed breaks counted.
+10. Evaluation harness: apply real upgrades to pinned open-source consumer
+    projects, run `go build`, and compute precision and recall.
+11. Extension side panel with the per-release symbol list, and a
+    pkg.go.dev screenshot taken with headless Chrome.
+12. Docs: architecture diagram refresh, "What I learned", "Next steps",
+    CHANGELOG.md, CI badge, and a v1.0.0 release.

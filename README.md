@@ -1,3 +1,184 @@
 # semver-drift
 
-Work in progress. See [docs/DESIGN.md](docs/DESIGN.md) for the plan.
+A Go command-line tool, a local HTTP API and a browser extension that measure
+incompatible API changes between releases of Go modules.
+
+Status: foundation (v0.1, unreleased). The download, extraction, type-check
+and diff path works end to end on real modules; the study over the whole
+sample, usage matching and the compile-based evaluation are planned in
+[docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Problem
+
+Go developers upgrade dependencies trusting that minor and patch releases do
+not break their code. When a release does remove or change an exported
+symbol, the usual signal is a failed build after the upgrade. A raw API diff
+over-warns, because most changed symbols are ones a given project never
+calls.
+
+semver-drift is built to answer two questions:
+
+1. How often do minor and patch releases of a fixed, documented sample of Go
+   modules make incompatible API changes?
+2. For your own `go.mod`, does a proposed upgrade touch a symbol your code
+   actually uses? (planned)
+
+## Approach
+
+- Release lists and `go.mod` files come from the Go module proxy; publication
+  times and licences come from deps.dev. The sample is the direct
+  requirements of `k8s.io/kubernetes v1.31.0` (rule and counts in
+  [docs/DATA.md](docs/DATA.md)).
+- Each release's source zip is downloaded through the proxy, checked entry
+  by entry and extracted into a private cache. The code is type-checked with
+  `go/packages` (cgo off, no toolchain switching) and never run.
+- The comparison of two loaded APIs is done by
+  [`golang.org/x/exp/apidiff`](https://pkg.go.dev/golang.org/x/exp/apidiff).
+  This project's own work is around it: fetching and caching, the safety
+  checks, turning apidiff's messages into records (removed, signature
+  changed, type changed, added), labelling each pair by semver step, the
+  "unknown, never compatible" rule for releases that do not type-check, the
+  HTTP API and the extension.
+- Details a data science student can follow: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph sources[Public data]
+    P[proxy.golang.org<br/>version lists, go.mod, zips]
+    D[api.deps.dev v3<br/>publish times, licences]
+  end
+  subgraph go[Go: semver-drift]
+    PX[proxy<br/>cache, retry, backoff]
+    FE[fetch<br/>safe zip extraction]
+    SU[surface<br/>go/packages + go/types]
+    DR[drift<br/>apidiff + classification]
+    VE[versions<br/>semver steps, retractions]
+    SA[sample<br/>selection rule, history]
+    AN[analyze<br/>one release pair]
+    SV[server<br/>loopback REST API]
+    CLI[cmd/semver-drift<br/>diff, serve]
+  end
+  subgraph js[JavaScript: extension]
+    BG[background.js<br/>fetches the API]
+    CS[content.js + logic.js<br/>timeline panel on pkg.go.dev]
+  end
+  P --> PX
+  D --> PX
+  PX --> FE --> SU --> DR
+  VE --> DR
+  PX --> SA --> VE
+  AN --> PX & FE & SU & DR
+  CLI --> AN
+  CLI --> SV --> AN
+  SA -->|data/sample/releases.json| SV
+  BG -->|GET /api/v1/history, /diff| SV
+  CS <--> BG
+```
+
+| Package | Responsibility |
+|---|---|
+| `internal/proxy` | Module proxy and deps.dev client: path escaping, on-disk cache, timeouts, minimum gap between requests, retry with backoff on 429/5xx, 404/410 as not found |
+| `internal/fetch` | Zip extraction that rejects path traversal, symlinks, case-folding duplicates and oversized archives; records the `h1:` hash |
+| `internal/surface` | Loads the importable packages of a release (skips `internal/`, `vendor/`, `main`) |
+| `internal/drift` | Runs apidiff, classifies each change, decides compatible / breaking / unknown |
+| `internal/versions` | Semver ordering, pre-release and pseudo-version filtering, retractions, step labels |
+| `internal/sample` | The selection rule and per-module release history |
+| `internal/analyze` | Download, extract, load and diff for one pair |
+| `internal/server` | `GET /api/v1/health`, `/history`, `/diff`, `/openapi.yaml`; loopback only, Host and Origin checks |
+| `extension/` | Manifest V3 extension, no framework; logic tested with `node:test` |
+
+## Results
+
+All numbers below were produced by code in this repository on 2026-12-08
+(UTC), on an Apple M3 Ultra (28 cores), macOS, Go 1.23.4. Raw outputs are in
+[docs/results/](docs/results/).
+
+Sample built by `go run ./cmd/fetchdata`: 76 modules, 68 with at least one
+tagged release, 2437 releases, 2369 consecutive pairs (704 patch, 581 minor,
+1084 v0). The study over all of those pairs has not been run yet.
+
+Analysis time per release pair, `go run ./cmd/bench -real` (cold = empty
+semver-drift cache, but the shared Go module cache already held the
+dependencies; warm = sources already extracted, median of 5 runs):
+
+| module | pair | step | status | incompatible | cold (ms) | warm median (ms) |
+|---|---|---|---|---:|---:|---:|
+| github.com/spf13/cobra | v1.7.0..v1.8.0 | minor | compatible | 0 | 908 | 530 |
+| github.com/stretchr/testify | v1.8.4..v1.9.0 | minor | compatible | 0 | 987 | 801 |
+| github.com/stretchr/testify | v1.9.0..v1.10.0 | minor | breaking | 1 | 1137 | 818 |
+| github.com/stretchr/testify | v1.10.0..v1.11.0 | minor | breaking | 1 | 1101 | 830 |
+| github.com/stretchr/testify | v1.11.1..v1.12.0 | minor | breaking | 8 | 1047 | 783 |
+| gopkg.in/yaml.v3 | v3.0.0..v3.0.1 | patch | compatible | 0 | 552 | 414 |
+
+Median over the 6 pairs: 1017 ms cold, 792 ms warm. Offline fixture pair
+(`go run ./cmd/bench`, also run in CI): 171 ms cold, 45 ms warm, with the 5
+incompatible changes worked out by hand in
+[testdata/fixtures/shapes/README.md](testdata/fixtures/shapes/README.md).
+
+These six pairs were picked by hand to exercise the pipeline; they say
+nothing about how common breaking releases are. Three of the testify minor
+releases are flagged as breaking. The 8 changes in v1.11.1..v1.12.0 look
+like named function types turned into aliases (screenshot below); most
+callers probably still compile, so this may be an over-warning. The planned
+compile check exists to measure exactly that.
+
+![semver-drift diff output for testify v1.11.1 to v1.12.0](docs/img/diff-testify.png)
+
+## How to run
+
+Requirements: Go 1.23 or later, Node 20 or later (only for the extension
+tests), network access to proxy.golang.org.
+
+```
+go build -o bin/semver-drift ./cmd/semver-drift
+
+# compare two releases (exit 0 compatible, 1 breaking, 3 unknown)
+./bin/semver-drift diff github.com/stretchr/testify v1.9.0 v1.10.0
+./bin/semver-drift diff -json github.com/spf13/cobra v1.7.0 v1.8.0
+
+# local API for the extension (loopback only)
+./bin/semver-drift serve
+curl 'http://127.0.0.1:7070/api/v1/history?module=github.com/spf13/cobra'
+
+# tests
+go test ./...
+(cd extension && npm test)
+
+# measurements
+go run ./cmd/bench          # offline fixture
+go run ./cmd/bench -real    # real modules
+
+# rebuild the committed sample from the proxy and deps.dev
+go run ./cmd/fetchdata -out data/sample
+```
+
+The extension: open `chrome://extensions`, enable developer mode, "Load
+unpacked" and pick `extension/`. With `semver-drift serve` running, module
+pages on pkg.go.dev get a panel with the release timeline; click a release
+to load its diff.
+
+## Limitations
+
+- Only type-level changes are seen. A function that keeps its signature but
+  changes behaviour is reported as compatible.
+- apidiff's rules are stricter than "your code still compiles": adding a
+  method to an interface breaks only code that implements it, and adding a
+  field can break only unkeyed struct literals. Usage matching (planned) is
+  meant to narrow this down.
+- Type aliases are turned off (`godebug gotypesalias=0` in `go.mod`) because
+  this apidiff version panics on them. An alias is therefore compared as the
+  type it names, which explains reports like the testify one above.
+- A release that does not type-check (missing dependency, needs a newer Go,
+  needs cgo, build tags) is reported as `unknown`, not compatible. Only the
+  default build context (the host OS and architecture) is checked.
+- The sample is the dependency list of one large project, not a random
+  sample of Go modules.
+- The diff cache in the server is in memory only and is lost on restart.
+- Timings depend heavily on the shared Go module cache and the network.
+
+## Licence
+
+MIT for this code. Module sources analysed by the tool keep their own
+licences and are never committed. deps.dev data: see docs/DATA.md.

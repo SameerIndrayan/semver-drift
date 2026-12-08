@@ -12,9 +12,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
 	"time"
 )
+
+// TB is the part of testing.TB the fake proxy uses, so that the benchmark
+// command can use it outside of tests too.
+type TB interface {
+	Helper()
+	Fatal(args ...any)
+	Cleanup(func())
+}
 
 // Release is one version of a module, served from a source directory.
 type Release struct {
@@ -30,7 +37,7 @@ type Server struct {
 }
 
 // New serves the given releases of module path.
-func New(t *testing.T, path string, releases []Release) *Server {
+func New(t TB, path string, releases []Release) *Server {
 	t.Helper()
 	files := map[string][]byte{}
 	var list []string
@@ -61,7 +68,7 @@ func New(t *testing.T, path string, releases []Release) *Server {
 	return s
 }
 
-func zipDir(t *testing.T, dir, prefix string) []byte {
+func zipDir(t TB, dir, prefix string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
