@@ -34,7 +34,7 @@ paths:
         "404": {$ref: "#/components/responses/Error"}
   /api/v1/diff:
     get:
-      summary: Compare two releases; analysed on first request, then cached in memory.
+      summary: Compare two releases; analysed on first request. Compatible and breaking results are kept on disk and survive a restart.
       parameters:
         - {name: module, in: query, required: true, schema: {type: string}}
         - {name: from, in: query, required: true, schema: {type: string}, example: v1.7.0}
