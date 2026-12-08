@@ -18,9 +18,7 @@
     "CI with GitHub Actions"
   ],
   "bullets": [
-    "Built a Go CLI and REST API that pulls Go module releases from proxy.golang.org, type-checks them with go/packages and classifies API breaks with apidiff",
-    "Benchmarked 6 real release pairs at 1017 ms median cold and 792 ms warm per pair; flagged 3 testify minor releases with incompatible exported API changes",
-    "Wrote a JavaScript Manifest V3 extension over a loopback JSON API with Origin and Host checks; sampled 2369 release pairs of 76 modules via the deps.dev API"
+    "Built a Go CLI and REST API that flags API breaks between Go releases; hand-checked version filters on 8 modules"
   ],
   "summary": {
     "what": "semver-drift measures how often minor and patch releases of Go modules break their exported API. A Go CLI downloads releases from the Go module proxy, type-checks them and diffs them; a local REST API serves the results to a JavaScript browser extension that shows a release timeline on pkg.go.dev.",
