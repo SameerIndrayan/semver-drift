@@ -100,8 +100,15 @@ func Compare(old, new *surface.Surface) *Report {
 		return r
 	}
 	r.Status = StatusCompatible
+	seen := map[Change]bool{}
 	for _, ac := range rep.Changes {
 		c := Parse(old.Module, ac.Message, !ac.Compatible)
+		// apidiff can report a method of an embedded type once per path
+		// through which it is reached; count each change once.
+		if seen[c] {
+			continue
+		}
+		seen[c] = true
 		r.Changes = append(r.Changes, c)
 		if c.Breaking {
 			r.Status = StatusBreaking
