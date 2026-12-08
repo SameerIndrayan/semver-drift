@@ -340,3 +340,46 @@ func TestRunRetriesNetworkFailures(t *testing.T) {
 		t.Errorf("patch row %+v, reasons %v", r, res.UnknownReasons)
 	}
 }
+
+func TestRunWaitsForNetworkThenRedoesPair(t *testing.T) {
+	m := mod("example.com/m", "v1.0.0", "v1.0.1", "v1.0.2")
+	f := &flaky{fails: map[string]int{"v1.0.0": 1}, calls: map[string]int{}}
+	probes := 0
+	res, err := Run(context.Background(), f, []sample.Module{m}, Options{
+		Jobs: 1,
+		// Down for the first two probes, then up.
+		Probe: func(context.Context) error {
+			probes++
+			if probes <= 2 {
+				return errors.New("dial tcp: i/o timeout")
+			}
+			return nil
+		},
+		ProbeEvery: time.Millisecond,
+		MaxWait:    time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if probes != 3 || res.NetworkWaits != 1 || res.Retried != 0 || f.calls["v1.0.0"] != 2 {
+		t.Errorf("probes %d, waits %d, retried %d, calls %v", probes, res.NetworkWaits, res.Retried, f.calls)
+	}
+	if r := res.Rows[0]; r.Compatible != 2 || r.Unknown != 0 {
+		t.Errorf("patch row = %+v", r)
+	}
+
+	// A network that never comes back: the pair stays unknown after
+	// MaxWait instead of blocking the study.
+	f = &flaky{fails: map[string]int{"v1.0.0": 99}, calls: map[string]int{}}
+	res, err = Run(context.Background(), f, []sample.Module{m}, Options{
+		Probe:      func(context.Context) error { return errors.New("down") },
+		ProbeEvery: time.Millisecond,
+		MaxWait:    5 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Rows[0].Unknown != 1 || res.UnknownReasons["network"] != 1 {
+		t.Errorf("row %+v reasons %v", res.Rows[0], res.UnknownReasons)
+	}
+}

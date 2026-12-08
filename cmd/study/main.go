@@ -10,7 +10,9 @@
 // data/results/study.json and data/results/study.md. Reports are kept in
 // the report store, so a second run reads them from disk; unknown pairs
 // are analysed again. Pairs that failed because the network did (a timed
-// out dependency download, say) get up to -retries more passes.
+// out dependency download, say) first wait for the proxy to answer again
+// (-wait-network) and are analysed again; any still failing get up to
+// -retries more passes at the end.
 package main
 
 import (
@@ -19,6 +21,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -42,8 +45,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	samplePath := fs.String("sample", filepath.Join("data", "sample", "releases.json"), "release-history sample")
 	out := fs.String("out", filepath.Join("data", "results"), "directory for study.json and study.md")
 	jobs := fs.Int("jobs", 4, "pairs analysed at the same time, across modules")
-	retries := fs.Int("retries", 2, "extra passes over pairs that failed for a network reason")
-	retryWait := fs.Duration("retry-wait", time.Minute, "pause before each retry pass")
+	retries := fs.Int("retries", 3, "extra passes over pairs that failed for a network reason")
+	retryWait := fs.Duration("retry-wait", 15*time.Minute, "pause before each retry pass")
+	waitNet := fs.Duration("wait-network", 30*time.Minute, "after a network failure, wait up to this long for the proxy to answer, then redo the pair (0 disables)")
 	cache := fs.String("cache", defaultCache(), "download and extraction cache")
 	proxyURL := fs.String("proxy", "https://proxy.golang.org", "module proxy URL")
 	sumdb := fs.String("sumdb", os.Getenv("GOSUMDB"), "checksum database (GOSUMDB syntax; off disables)")
@@ -98,12 +102,25 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
+	var probe func(context.Context) error
+	if *waitNet > 0 {
+		probe = func(ctx context.Context) error {
+			err := reachable(ctx, *proxyURL)
+			if err != nil {
+				fmt.Fprintf(stderr, "study: waiting for %s: %v\n", *proxyURL, err)
+			}
+			return err
+		}
+	}
 	start := time.Now()
 	res, err := study.Run(ctx, a, mods, study.Options{
-		Jobs:      *jobs,
-		Forget:    a.Forget,
-		Retries:   *retries,
-		RetryWait: *retryWait,
+		Jobs:       *jobs,
+		Forget:     a.Forget,
+		Retries:    *retries,
+		RetryWait:  *retryWait,
+		Probe:      probe,
+		MaxWait:    *waitNet,
+		ProbeEvery: time.Minute,
 		Progress: func(done, total int, module string, p study.Pair) {
 			if *quiet {
 				return
@@ -150,6 +167,23 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stderr, "study: wrote %s and %s in %s\n", filepath.Join(*out, "study.json"),
 		filepath.Join(*out, "study.md"), time.Since(start).Round(time.Second))
 	return 0
+}
+
+// reachable reports whether the proxy answers HTTP at all; any status
+// code counts, because the question is whether the network path works.
+func reachable(ctx context.Context, url string) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
 }
 
 func defaultCache() string {

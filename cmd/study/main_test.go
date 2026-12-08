@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,5 +108,18 @@ func TestStudyRejectsBadSample(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"-sample", p, "-cache", dir}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "out of order") {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
+	}
+}
+
+func TestReachable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r) // any answer means the network path works
+	}))
+	if err := reachable(context.Background(), srv.URL); err != nil {
+		t.Errorf("answering server: %v", err)
+	}
+	srv.Close()
+	if err := reachable(context.Background(), srv.URL); err == nil {
+		t.Error("closed server reported reachable")
 	}
 }

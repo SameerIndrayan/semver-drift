@@ -90,6 +90,9 @@ type Result struct {
 	// Retried counts pairs analysed again after a network failure (a pair
 	// retried twice counts twice).
 	Retried int `json:"retried"`
+	// NetworkWaits counts the times the study paused until the network
+	// answered again (Options.Probe).
+	NetworkWaits int `json:"network_waits"`
 	// UnknownReasons counts unknown pairs by Reason.
 	UnknownReasons map[string]int `json:"unknown_reasons"`
 	Modules        []Module       `json:"modules"`
@@ -110,6 +113,46 @@ type Options struct {
 	// out unknown for a network reason. Each pass waits RetryWait first.
 	Retries   int
 	RetryWait time.Duration
+	// Probe, when set, is asked whether the network is back after a pair
+	// fails for a network reason. The failing worker waits, asking every
+	// ProbeEvery, until Probe returns nil (at most MaxWait), and then
+	// analyses the pair again; other workers that fail meanwhile queue
+	// behind it. This keeps a temporary block by the proxy from turning
+	// hundreds of pairs into unknowns.
+	Probe      func(ctx context.Context) error
+	ProbeEvery time.Duration
+	MaxWait    time.Duration
+}
+
+// waiter serialises the waits for the network to come back.
+type waiter struct {
+	mu    sync.Mutex
+	opt   Options
+	Waits int
+}
+
+// wait blocks until opt.Probe succeeds or MaxWait passes. It reports
+// whether the network answered.
+func (w *waiter) wait(ctx context.Context) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	deadline := time.Now().Add(w.opt.MaxWait)
+	for first := true; ; first = false {
+		if w.opt.Probe(ctx) == nil {
+			return true
+		}
+		if first {
+			w.Waits++
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		select {
+		case <-time.After(w.opt.ProbeEvery):
+		case <-ctx.Done():
+			return false
+		}
+	}
 }
 
 type job struct {
@@ -148,7 +191,8 @@ func Run(ctx context.Context, d history.Differ, ms []sample.Module, opt Options)
 		}
 	}
 
-	if err := pass(ctx, d, res, jobs, opt); err != nil {
+	w := &waiter{opt: opt}
+	if err := pass(ctx, d, res, jobs, opt, w); err != nil {
 		return nil, err
 	}
 	for try := 0; try < opt.Retries; try++ {
@@ -167,7 +211,7 @@ func Run(ctx context.Context, d history.Differ, ms []sample.Module, opt Options)
 			return nil, ctx.Err()
 		}
 		res.Retried += len(again)
-		if err := pass(ctx, d, res, again, opt); err != nil {
+		if err := pass(ctx, d, res, again, opt, w); err != nil {
 			return nil, err
 		}
 	}
@@ -178,6 +222,7 @@ func Run(ctx context.Context, d history.Differ, ms []sample.Module, opt Options)
 			}
 		}
 	}
+	res.NetworkWaits = w.Waits
 	res.Rows = Tabulate(res.Modules)
 	return res, nil
 }
@@ -185,7 +230,7 @@ func Run(ctx context.Context, d history.Differ, ms []sample.Module, opt Options)
 // pass analyses jobs with at most opt.Jobs in flight and stores each
 // result in res. A release is handed to opt.Forget after its last pair in
 // this pass.
-func pass(ctx context.Context, d history.Differ, res *Result, jobs []job, opt Options) error {
+func pass(ctx context.Context, d history.Differ, res *Result, jobs []job, opt Options, w *waiter) error {
 	uses := map[string]int{} // module@version -> pairs still to run
 	for _, j := range jobs {
 		uses[j.module+"@"+j.p.Old]++
@@ -211,6 +256,12 @@ func pass(ctx context.Context, d history.Differ, res *Result, jobs []job, opt Op
 			defer wg.Done()
 			defer func() { <-sem }()
 			out := analyse(ctx, d, j.module, j.p)
+			for tries := 0; out.Reason == "network" && opt.Probe != nil && tries < 3; tries++ {
+				if !w.wait(ctx) {
+					break
+				}
+				out = analyse(ctx, d, j.module, j.p)
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			res.Modules[j.mod].Pairs[j.pair] = out
