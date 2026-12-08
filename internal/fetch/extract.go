@@ -164,7 +164,7 @@ func writeEntry(f *zip.File, dst string, maxBytes int64) (int64, error) {
 		return 0, fmt.Errorf("%w: %v", ErrUnsafe, err)
 	}
 	defer rc.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o444)
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		return 0, err
 	}
