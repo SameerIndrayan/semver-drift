@@ -272,7 +272,7 @@ func runHistory(args []string, stdout, stderr io.Writer) int {
 	}
 	m := sample.History(ctx, a.Proxy, mod)
 	if m.Error == "" && len(m.Releases) > 0 {
-		fmt.Fprintf(stderr, "semver-drift: %s: %d releases, %d pairs, %d jobs\n", mod, len(m.Releases), len(m.Pairs), *jobs)
+		fmt.Fprintf(stderr, "semver-drift: %s: %d releases, %d pairs to analyse with %d jobs\n", mod, len(m.Releases), len(m.Pairs), *jobs)
 	}
 	tl, err := history.Build(ctx, a, m, history.Options{Jobs: *jobs, Progress: func(done, total int, p history.Pair) {
 		note := ""

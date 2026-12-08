@@ -58,13 +58,13 @@ func pairLines(b *strings.Builder, module string, p history.Pair) {
 	fmt.Fprintf(b, "    |  %-6s %s", p.Step, verdict(p.Status))
 	switch p.Status {
 	case drift.StatusBreaking:
-		fmt.Fprintf(b, "  %d incompatible, %d compatible changes", p.Incompatible, p.Compatible)
+		fmt.Fprintf(b, "  %d incompatible, %d compatible %s", p.Incompatible, p.Compatible, plural(p.Compatible, "change", "changes"))
 		if p.Violation {
 			b.WriteString("  <- semver violation")
 		}
 	case drift.StatusCompatible:
 		if p.Compatible > 0 {
-			fmt.Fprintf(b, "  %d compatible changes", p.Compatible)
+			fmt.Fprintf(b, "  %d compatible %s", p.Compatible, plural(p.Compatible, "change", "changes"))
 		}
 	}
 	b.WriteString("\n")

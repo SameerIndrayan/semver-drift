@@ -266,7 +266,7 @@ func TestHistoryCommandText(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", out.String(), tallyTimeline)
 	}
 	for _, want := range []string{
-		"example.com/tally: 3 releases, 2 pairs, 2 jobs",
+		"example.com/tally: 3 releases, 2 pairs to analyse with 2 jobs",
 		"v1.0.0..v1.0.1 patch compatible\n",
 		"v1.0.1..v1.1.0 minor breaking\n",
 		"[2/2]",

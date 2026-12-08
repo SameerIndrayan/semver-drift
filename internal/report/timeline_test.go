@@ -28,7 +28,7 @@ func TestTimelineText(t *testing.T) {
 			{Version: "v1.1.0", Published: "2024-03-30T09:00:00Z"},
 		},
 		Pairs: []history.Pair{
-			{Old: "v0.9.0", New: "v1.0.0", Step: versions.StepV0, Status: drift.StatusCompatible, Compatible: 2,
+			{Old: "v0.9.0", New: "v1.0.0", Step: versions.StepV0, Status: drift.StatusCompatible, Compatible: 1,
 				Changes: []drift.Change{{Package: "example.com/m", Symbol: "G", Kind: drift.KindAdded, Message: "added"}}},
 			{Old: "v1.0.0", New: "v1.0.1", Step: versions.StepPatch, Status: drift.StatusUnknown,
 				Errors: []string{"v1.0.1: " + strings.Repeat("x", 130) + "\nsecond line"}},
@@ -53,7 +53,7 @@ func TestTimelineText(t *testing.T) {
 	want := `example.com/m: 4 releases, 3 pairs, licence MIT
 
   v0.9.0  2023-11-02
-    |  v0     compatible  2 compatible changes
+    |  v0     compatible  1 compatible change
   v1.0.0  2024-01-10
     |  patch  UNKNOWN
     |    error: v1.0.1: ` + strings.Repeat("x", 109) + `...
