@@ -14,6 +14,7 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/fetch"
 	"github.com/SameerIndrayan/semver-drift/internal/proxy"
+	"github.com/SameerIndrayan/semver-drift/internal/store"
 	"github.com/SameerIndrayan/semver-drift/internal/sumcheck"
 	"github.com/SameerIndrayan/semver-drift/internal/surface"
 	"golang.org/x/mod/semver"
@@ -28,7 +29,14 @@ type Analyzer struct {
 	// Sums, when set, checks every downloaded zip against the checksum
 	// database before it is extracted. A mismatch or an unreachable
 	// database makes that release unknown. nil trusts the proxy.
-	Sums    *sumcheck.Verifier
+	Sums *sumcheck.Verifier
+	// Store, when set, is read before a pair is analysed and written
+	// after a compatible or breaking result. A stored file that fails its
+	// checks is deleted and the pair analysed again.
+	Store *store.Store
+	// Logf, when set, receives notes about the store (a rejected file, a
+	// failed write). Store problems never fail an analysis.
+	Logf    func(format string, args ...any)
 	surface map[string]*surface.Surface // in-process cache of loaded releases
 }
 
@@ -43,16 +51,36 @@ type Timing struct {
 	Fetch time.Duration `json:"fetch_ns"`
 	Load  time.Duration `json:"load_ns"`
 	Diff  time.Duration `json:"diff_ns"`
+	// FromStore is true when the report was read from the store and
+	// nothing was downloaded, loaded or compared.
+	FromStore bool `json:"from_store"`
 }
 
 // Diff compares module@old with module@new. Download, extraction and load
 // failures of either release produce an "unknown" report with the reason,
 // not an error, so that a study over many pairs keeps going; only invalid
-// arguments return an error.
+// arguments return an error. With a Store, a pair analysed before (by this
+// or another process) is answered from disk.
 func (a *Analyzer) Diff(ctx context.Context, module, old, new string) (*drift.Report, Timing, error) {
 	var tm Timing
 	if !semver.IsValid(old) || !semver.IsValid(new) {
 		return nil, tm, fmt.Errorf("versions must be semantic versions like v1.2.3, got %q and %q", old, new)
+	}
+	if a.Store != nil {
+		r, err := a.Store.Get(module, old, new)
+		switch {
+		case err == nil:
+			tm.FromStore = true
+			return r, tm, nil
+		case errors.Is(err, store.ErrNotFound):
+		case errors.Is(err, store.ErrCorrupt):
+			a.logf("re-analysing %s: %v", store.Key(module, old, new), err)
+			if err := a.Store.Remove(module, old, new); err != nil {
+				a.logf("%v", err)
+			}
+		default:
+			a.logf("reading stored report: %v", err)
+		}
 	}
 	t0 := time.Now()
 	oldDir, oldErr := a.fetch(ctx, module, old)
@@ -67,7 +95,21 @@ func (a *Analyzer) Diff(ctx context.Context, module, old, new string) (*drift.Re
 	t2 := time.Now()
 	r := drift.Compare(so, sn)
 	tm.Diff = time.Since(t2)
+
+	// Only results from two complete downloads are kept; Put itself
+	// leaves out every unknown verdict.
+	if a.Store != nil && oldErr == nil && newErr == nil && ctx.Err() == nil {
+		if _, err := a.Store.Put(r); err != nil {
+			a.logf("storing %s: %v", store.Key(module, old, new), err)
+		}
+	}
 	return r, tm, nil
+}
+
+func (a *Analyzer) logf(format string, args ...any) {
+	if a.Logf != nil {
+		a.Logf(format, args...)
+	}
 }
 
 func (a *Analyzer) fetch(ctx context.Context, module, version string) (string, error) {
