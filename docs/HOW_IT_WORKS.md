@@ -76,26 +76,59 @@ The rules are applied by `golang.org/x/exp/apidiff`, written by the Go team.
 It needs fully type-checked packages, so the tool:
 
 1. downloads the release's source zip from the module proxy;
-2. checks every entry before writing it (no `../` paths, no symlinks, no
+2. checks that the zip is the one that was published (section 3 below);
+3. checks every entry before writing it (no `../` paths, no symlinks, no
    duplicates that differ only by case, size limits);
-3. runs the Go type checker on every package other modules can import
+4. runs the Go type checker on every package other modules can import
    (packages under `internal/` are skipped: nobody else can import them).
    Nothing from the module is executed: cgo is off and only `go list` and
    the type checker run.
 
-## 3. Three possible verdicts per pair
+## 3. Is the download the code that was published?
+
+The proxy is a cache run by Google. If it, or anything between it and us,
+served altered code, every number afterwards would describe code nobody
+published. The go command guards against this with the checksum database
+(sum.golang.org), and so does this tool.
+
+- **Fingerprint.** The `h1:` hash of a release is a SHA-256 over a list of
+  "SHA-256 of each file, then its name". Change one byte of one file and the
+  fingerprint changes. It is the value you see in `go.sum` files; the unit
+  test in `internal/fetch` recomputes one by hand with `shasum` and
+  `base64`.
+- **Write-once public record.** The first time anyone fetches a release,
+  sum.golang.org records its fingerprint in an append-only log. Each answer
+  carries a signed summary of the whole log (a Merkle tree head) and a proof
+  that the record is in it. The client (`golang.org/x/mod/sumdb`) checks the
+  signature with a key built into the go command, checks the proof, and
+  checks that every summary it has seen extends the previous one, so the
+  database cannot show different histories to different people without
+  being caught.
+- **The comparison.** The tool hashes the downloaded zip and compares it
+  with the recorded fingerprint before extracting a single file.
+
+Three outcomes: the fingerprints match (continue), they differ (the zip is
+deleted and the pair is `unknown`, with both fingerprints in the error), or
+no verified answer is available because the database is down or does not
+know the module (`unknown`, with the reason). Checked on the real services
+for cobra v1.8.0: the proxy zip and sum.golang.org both give
+`h1:7aJaZx1B85qltLMc546zn58BxxfZdR/W22ej9CFoEf0=`; after one line was
+appended to `cobra.go` inside the cached zip, the pair came out `unknown`.
+
+## 4. Three possible verdicts per pair
 
 - **compatible** - both releases type-checked and apidiff found no
   incompatible change;
 - **breaking** - at least one incompatible change;
-- **unknown** - either release failed to download or type-check, or apidiff
-  itself failed.
+- **unknown** - either release failed to download, did not match the
+  checksum database (or could not be checked against it), did not
+  type-check, or apidiff itself failed.
 
 "Unknown" is never counted as compatible. If it were, every release that is
 hard to analyse would quietly lower the break rate. Reporting the number of
 unknowns next to the rate keeps the denominator honest.
 
-## 4. The sample (population)
+## 5. The sample (population)
 
 The modules are the direct dependencies listed in the `go.mod` of
 Kubernetes v1.31.0, minus Kubernetes' own modules. That is a reproducible
@@ -103,7 +136,7 @@ rule, but it is a *convenience sample*: modules one big infrastructure
 project chose, which may be better maintained than the average module.
 Results should be read as "among these 76 modules", not "in Go".
 
-## 5. Planned: from "the API changed" to "your build breaks"
+## 6. Planned: from "the API changed" to "your build breaks"
 
 A raw diff over-warns: if `Legacy` was removed but you never call it, the
 upgrade is safe for you. The planned `usage` step lists every dependency
@@ -115,7 +148,7 @@ open-source projects, run the compiler, and compare:
   really failed to compile;
 - *recall* = of the upgrades that really failed, the share we flagged.
 
-## 6. Blind spots
+## 7. Blind spots
 
 - Behaviour changes with the same signature are invisible.
 - Only one build configuration (the host OS and architecture, no build

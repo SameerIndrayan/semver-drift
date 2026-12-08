@@ -29,8 +29,11 @@ semver-drift is built to answer two questions:
   times and licences come from deps.dev. The sample is the direct
   requirements of `k8s.io/kubernetes v1.31.0` (rule and counts in
   [docs/DATA.md](docs/DATA.md)).
-- Each release's source zip is downloaded through the proxy, checked entry
-  by entry and extracted into a private cache. The code is type-checked with
+- Each release's source zip is downloaded through the proxy and its `h1:`
+  hash is checked against the Go checksum database (sum.golang.org) before
+  anything is extracted, the same check the go command makes. A mismatch,
+  or a database that cannot be reached, makes the pair `unknown`. The zip is
+  then checked entry by entry and extracted into a private cache. The code is type-checked with
   `go/packages` (cgo off, no toolchain switching) and never run.
 - The comparison of two loaded APIs is done by
   [`golang.org/x/exp/apidiff`](https://pkg.go.dev/golang.org/x/exp/apidiff).
@@ -48,10 +51,12 @@ flowchart LR
   subgraph sources[Public data]
     P[proxy.golang.org<br/>version lists, go.mod, zips]
     D[api.deps.dev v3<br/>publish times, licences]
+    S[sum.golang.org<br/>signed go.sum records]
   end
   subgraph go[Go: semver-drift]
     PX[proxy<br/>cache, retry, backoff]
     FE[fetch<br/>safe zip extraction]
+    SC[sumcheck<br/>checksum database client]
     SU[surface<br/>go/packages + go/types]
     DR[drift<br/>apidiff + classification]
     VE[versions<br/>semver steps, retractions]
@@ -66,10 +71,11 @@ flowchart LR
   end
   P --> PX
   D --> PX
+  S --> SC
   PX --> FE --> SU --> DR
   VE --> DR
   PX --> SA --> VE
-  AN --> PX & FE & SU & DR
+  AN --> PX & SC & FE & SU & DR
   CLI --> AN
   CLI --> SV --> AN
   SA -->|data/sample/releases.json| SV
@@ -81,6 +87,7 @@ flowchart LR
 |---|---|
 | `internal/proxy` | Module proxy and deps.dev client: path escaping, on-disk cache, timeouts, minimum gap between requests, retry with backoff on 429/5xx, 404/410 as not found |
 | `internal/fetch` | Zip extraction that rejects path traversal, symlinks, case-folding duplicates and oversized archives; records the `h1:` hash |
+| `internal/sumcheck` | Checks a zip's `h1:` hash against the checksum database through `golang.org/x/mod/sumdb` (signed tree heads, inclusion proofs, disk cache); reads `GOSUMDB`, `GONOSUMDB`, `GOPRIVATE` |
 | `internal/surface` | Loads the importable packages of a release (skips `internal/`, `vendor/`, `main`) |
 | `internal/drift` | Runs apidiff, classifies each change, decides compatible / breaking / unknown |
 | `internal/versions` | Semver ordering, pre-release and pseudo-version filtering, retractions, step labels |
@@ -129,7 +136,7 @@ compile check exists to measure exactly that.
 ## How to run
 
 Requirements: Go 1.23 or later, Node 20 or later (only for the extension
-tests), network access to proxy.golang.org.
+tests), network access to proxy.golang.org and sum.golang.org.
 
 ```
 go build -o bin/semver-drift ./cmd/semver-drift
@@ -137,6 +144,14 @@ go build -o bin/semver-drift ./cmd/semver-drift
 # compare two releases (exit 0 compatible, 1 breaking, 3 unknown)
 ./bin/semver-drift diff github.com/stretchr/testify v1.9.0 v1.10.0
 ./bin/semver-drift diff -json github.com/spf13/cobra v1.7.0 v1.8.0
+
+# zips are verified against sum.golang.org by default; -sumdb takes the
+# GOSUMDB syntax ("name+key url" for another database, "off" to trust the
+# proxy), and GONOSUMDB / GOPRIVATE modules are not looked up
+./bin/semver-drift diff -sumdb off github.com/spf13/cobra v1.7.0 v1.8.0
+
+# the test that queries the real sum.golang.org (skipped by default)
+SEMVER_DRIFT_NET=1 go test -run Real ./internal/sumcheck
 
 # local API for the extension (loopback only)
 ./bin/semver-drift serve
@@ -176,6 +191,11 @@ to load its diff.
 - The sample is the dependency list of one large project, not a random
   sample of Go modules.
 - The diff cache in the server is in memory only and is lost on restart.
+- The checksum database is queried directly at `https://<name>`, not
+  through the proxy's `/sumdb/` endpoint as the go command can. Modules
+  matched by `GONOSUMDB` or `GOPRIVATE` are analysed unverified, as the go
+  command does. Two processes sharing one cache directory can overwrite
+  each other's latest tree head with an older (still consistent) one.
 - Timings depend heavily on the shared Go module cache and the network.
 
 ## Licence
