@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/SameerIndrayan/semver-drift/internal/analyze"
@@ -104,12 +105,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	var probe func(context.Context) error
 	if *waitNet > 0 {
+		urls := probeURLs(*proxyURL, *sumdb)
 		probe = func(ctx context.Context) error {
-			err := reachable(ctx, *proxyURL)
-			if err != nil {
-				fmt.Fprintf(stderr, "study: waiting for %s: %v\n", *proxyURL, err)
+			for _, u := range urls {
+				if err := reachable(ctx, u); err != nil {
+					fmt.Fprintf(stderr, "study: waiting for %s: %v\n", u, err)
+					return err
+				}
 			}
-			return err
+			return nil
 		}
 	}
 	start := time.Now()
@@ -167,6 +171,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stderr, "study: wrote %s and %s in %s\n", filepath.Join(*out, "study.json"),
 		filepath.Join(*out, "study.md"), time.Since(start).Round(time.Second))
 	return 0
+}
+
+// probeURLs lists the services a pair needs over the network: the proxy
+// and, unless verification is off, the checksum database (the host is the
+// database name, as the go command assumes when GOSUMDB gives no URL).
+func probeURLs(proxyURL, gosumdb string) []string {
+	urls := []string{proxyURL}
+	f := strings.Fields(gosumdb)
+	switch {
+	case len(f) == 0:
+		urls = append(urls, "https://sum.golang.org")
+	case f[0] == "off":
+	case len(f) > 1:
+		urls = append(urls, f[1])
+	default:
+		urls = append(urls, "https://"+strings.SplitN(f[0], "+", 2)[0])
+	}
+	return urls
 }
 
 // reachable reports whether the proxy answers HTTP at all; any status

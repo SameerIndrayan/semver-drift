@@ -123,3 +123,20 @@ func TestReachable(t *testing.T) {
 		t.Error("closed server reported reachable")
 	}
 }
+
+func TestProbeURLs(t *testing.T) {
+	for _, c := range []struct {
+		sumdb string
+		want  []string
+	}{
+		{"", []string{"P", "https://sum.golang.org"}},
+		{"off", []string{"P"}},
+		{"sum.golang.org", []string{"P", "https://sum.golang.org"}},
+		{"sum.example.com+abc123+AQ", []string{"P", "https://sum.example.com"}},
+		{"sum.example.com+abc123+AQ https://mirror.example.com/sumdb", []string{"P", "https://mirror.example.com/sumdb"}},
+	} {
+		if got := probeURLs("P", c.sumdb); strings.Join(got, " ") != strings.Join(c.want, " ") {
+			t.Errorf("probeURLs(%q) = %v, want %v", c.sumdb, got, c.want)
+		}
+	}
+}
