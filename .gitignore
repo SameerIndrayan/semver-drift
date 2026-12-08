@@ -1,0 +1,8 @@
+# build output
+/bin/
+/semver-drift
+# local caches created by the tool (downloaded module sources are never committed)
+/.cache/
+# planning file used by the publishing tool
+.jobmax_issues.json
+node_modules/
