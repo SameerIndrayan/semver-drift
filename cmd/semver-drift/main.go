@@ -20,6 +20,7 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/report"
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
 	"github.com/SameerIndrayan/semver-drift/internal/server"
+	"github.com/SameerIndrayan/semver-drift/internal/sumcheck"
 )
 
 const usage = `semver-drift: API drift between Go module releases
@@ -37,6 +38,11 @@ Flags:
   -cache DIR     download and extraction cache (default: user cache dir)
   -proxy URL     module proxy (default https://proxy.golang.org)
   -timeout DUR   overall time limit (default 5m)
+  -sumdb DB      checksum database every zip is verified against, in GOSUMDB
+                 form: "sum.golang.org", "name+key [url]" or "off"
+                 (default $GOSUMDB, else sum.golang.org). GONOSUMDB and
+                 GOPRIVATE modules are not looked up. A zip whose hash does
+                 not match, or that cannot be checked, makes the pair unknown.
 
 Flags of serve:
   -addr ADDR     loopback address to listen on (default 127.0.0.1:7070)
@@ -74,6 +80,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 type common struct {
 	cache   string
 	proxy   string
+	sumdb   string
 	timeout time.Duration
 }
 
@@ -81,12 +88,26 @@ func (c *common) register(fs *flag.FlagSet) {
 	fs.StringVar(&c.cache, "cache", defaultCache(), "cache directory")
 	fs.StringVar(&c.proxy, "proxy", "https://proxy.golang.org", "module proxy URL")
 	fs.DurationVar(&c.timeout, "timeout", 5*time.Minute, "overall time limit")
+	fs.StringVar(&c.sumdb, "sumdb", os.Getenv("GOSUMDB"), "checksum database (GOSUMDB syntax; off disables)")
 }
 
-func (c *common) analyzer() *analyze.Analyzer {
+func (c *common) analyzer() (*analyze.Analyzer, error) {
 	client := proxy.New(filepath.Join(c.cache, "dl"))
 	client.BaseURL = c.proxy
-	return analyze.New(client, c.cache)
+	a := analyze.New(client, c.cache)
+	// The flag replaces GOSUMDB; GONOSUMDB and GOPRIVATE come from the
+	// environment. An empty value means sum.golang.org.
+	v, err := sumcheck.FromEnv(func(k string) string {
+		if k == "GOSUMDB" {
+			return c.sumdb
+		}
+		return os.Getenv(k)
+	}, proxy.New(""), filepath.Join(c.cache, "sumdb"))
+	if err != nil {
+		return nil, err
+	}
+	a.Sums = v
+	return a, nil
 }
 
 func defaultCache() string {
@@ -111,7 +132,12 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
 	defer cancel()
-	r, _, err := c.analyzer().Diff(ctx, fs.Arg(0), fs.Arg(1), fs.Arg(2))
+	a, err := c.analyzer()
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	r, _, err := a.Diff(ctx, fs.Arg(0), fs.Arg(1), fs.Arg(2))
 	if err != nil {
 		fmt.Fprintln(stderr, "semver-drift:", err)
 		return 2
@@ -159,7 +185,12 @@ func runServe(args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "semver-drift: sample:", err)
 		return 2
 	}
-	srv := server.New(c.analyzer(), mods, strings.Split(*origins, ","))
+	a, err := c.analyzer()
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	srv := server.New(a, mods, strings.Split(*origins, ","))
 	fmt.Fprintf(stderr, "semver-drift: serving %d modules on http://%s/api/v1/\n", len(mods), *addr)
 	hs := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	if err := hs.ListenAndServe(); err != nil {

@@ -13,8 +13,9 @@ Next stages, one pull request each, roughly in this order:
    (`/vN`, gopkg.in `.vN`), with hand-checked tests on eight real proxy
    lists covering retractions, `+incompatible`, pre-releases and
    pseudo-versions.
-2. Proxy hardening: verify zip hashes against the checksum database
-   (sum.golang.org), and a test for a corrupt zip served by the proxy.
+2. Proxy hardening (done): every zip is verified against the checksum
+   database (sum.golang.org, or `GOSUMDB`) before extraction; a mismatch or
+   an unreachable database makes the pair unknown.
 3. Persistent result store: write each pair's report to disk so the server
    and the study survive restarts.
 4. `history` command: analyse every pair of one module and print the

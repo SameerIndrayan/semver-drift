@@ -138,3 +138,27 @@ func TestExtractCorruptZip(t *testing.T) {
 		t.Fatal("corrupt zip accepted")
 	}
 }
+
+// The expected value was worked out by hand with shell tools:
+//
+//	sha256("module example.com/m\n") = 535ed2ad...cc1bacac (hex)
+//	manifest = "535ed2ade678415f99d527a5f1eefafeb70243486ec430dbd3578048cc1bacac  example.com/m@v1.0.0/go.mod\n"
+//	h1 = "h1:" + base64(sha256(manifest))
+func TestHashMatchesHandComputedH1(t *testing.T) {
+	z := writeZip(t, []entry{{name: pfx + "go.mod", body: "module example.com/m\n"}})
+	got, err := Hash(z)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "h1:yJwNngL0tCKlmRg8yireic46hRGohEbhwD/WSE0Ax3I="
+	if got != want {
+		t.Errorf("Hash = %s, want %s", got, want)
+	}
+	res, err := Extract(z, "example.com/m", "v1.0.0", t.TempDir(), Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Hash != want {
+		t.Errorf("Extract hash = %s, want %s", res.Hash, want)
+	}
+}
