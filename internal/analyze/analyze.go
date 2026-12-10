@@ -106,6 +106,18 @@ func (a *Analyzer) Diff(ctx context.Context, module, old, new string) (*drift.Re
 	return r, tm, nil
 }
 
+// Forget drops module@version from the in-process cache of loaded
+// releases. A study over thousands of releases calls it once no remaining
+// pair needs the release, so memory holds only the releases in use. A later
+// Diff that needs it again loads it from the extracted sources on disk.
+func (a *Analyzer) Forget(module, version string) {
+	key := module + "@" + version
+	a.mu.Lock()
+	delete(a.surface, key)
+	delete(a.busy, key)
+	a.mu.Unlock()
+}
+
 func (a *Analyzer) logf(format string, args ...any) {
 	if a.Logf != nil {
 		a.Logf(format, args...)

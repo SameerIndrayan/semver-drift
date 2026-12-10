@@ -308,3 +308,27 @@ func TestDiffConcurrentCallsShareReleases(t *testing.T) {
 		}
 	}
 }
+
+func TestForgetDropsLoadedReleaseButKeepsDownload(t *testing.T) {
+	a, srv := fixtureProxy(t)
+	ctx := context.Background()
+	if _, _, err := a.Diff(ctx, "example.com/shapes", "v1.0.0", "v1.1.0"); err != nil {
+		t.Fatal(err)
+	}
+	a.Forget("example.com/shapes", "v1.0.0")
+	a.mu.Lock()
+	_, kept := a.surface["example.com/shapes@v1.1.0"]
+	_, dropped := a.surface["example.com/shapes@v1.0.0"]
+	a.mu.Unlock()
+	if !kept || dropped {
+		t.Fatalf("after Forget: v1.1.0 kept %v, v1.0.0 still loaded %v", kept, dropped)
+	}
+	// Loading it again uses the extracted copy: still one zip download.
+	r, _, err := a.Diff(ctx, "example.com/shapes", "v1.0.0", "v1.1.0")
+	if err != nil || r.Status != drift.StatusBreaking {
+		t.Fatalf("second diff: %v %v", r, err)
+	}
+	if n := srv.Hits("/example.com/shapes/@v/v1.0.0.zip"); n != 1 {
+		t.Errorf("zip fetched %d times, want 1", n)
+	}
+}

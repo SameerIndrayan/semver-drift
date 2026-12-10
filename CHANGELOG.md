@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- New `cmd/study` (`go run ./cmd/study`, or `make study`): analyses every
+  v1+ patch, v1+ minor and v0 pair of `data/sample`, writes
+  `data/results/study.json` and the findings table `data/results/study.md`
+  (break share per step with a 95% interval, the range if every unknown
+  pair were compatible or breaking, module counts, unknown pairs by
+  reason). A pair that fails because the network did waits until the
+  proxy answers again (`-wait-network`, up to 30 minutes) and is analysed
+  again; pairs still failing get up to 3 more passes at the end
+  (`-retries`).
+
 - New `history <module>` command: reads the module's release list,
   analyses every consecutive pair (at most `-jobs`, default 4, at a time)
   and prints a timeline with the step, verdict and incompatible changes of
