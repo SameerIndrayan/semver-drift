@@ -17,9 +17,16 @@ func Text(w io.Writer, r *Report) error {
 	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	for _, h := range r.Hits {
-		line := fmt.Sprintf("%s:%d:%d\t%s\t%s\t%s", h.File, h.Line, h.Col, name(h.Change), h.Change.Kind, h.Change.Message)
+		line := fmt.Sprintf("%s:%d:%d\t%s\t%s", h.File, h.Line, h.Col, name(h.Change), h.Change.Kind)
+		var extra []string
+		if h.Change.Message != string(h.Change.Kind) {
+			extra = append(extra, h.Change.Message) // "removed: removed" says nothing new
+		}
 		if n := note(h); n != "" {
-			line += "\t" + n
+			extra = append(extra, n)
+		}
+		if len(extra) > 0 {
+			line += "\t" + strings.Join(extra, "; ")
 		}
 		fmt.Fprintln(tw, line)
 	}

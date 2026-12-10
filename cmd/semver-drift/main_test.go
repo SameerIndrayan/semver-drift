@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -417,5 +418,108 @@ func TestUsageCommandErrors(t *testing.T) {
 	}
 	if code, _, _ := runProcess(t, "usage", "a", "b"); code != 2 {
 		t.Errorf("two dirs: exit %d, want 2", code)
+	}
+}
+
+// meterFlags serves the impact fixture releases, v1.0.1 is a copy of v1.0.0 so that upgrade is safe
+func meterFlags(t *testing.T) []string {
+	t.Setenv("GONOSUMDB", "")
+	t.Setenv("GOPRIVATE", "")
+	fx := filepath.Join("..", "..", "testdata", "fixtures", "impact", "meter")
+	srv := testproxy.New(t, "example.com/meter", []testproxy.Release{
+		{Version: "v1.0.0", Dir: filepath.Join(fx, "v1.0.0"), Time: time.Now()},
+		{Version: "v1.0.1", Dir: filepath.Join(fx, "v1.0.0"), Time: time.Now()},
+		{Version: "v1.1.0", Dir: filepath.Join(fx, "v1.1.0"), Time: time.Now()},
+	})
+	db := testproxy.NewSumDB(t, "sum.test", srv.GoSum)
+	return []string{"-proxy", srv.URL, "-sumdb", db.GOSUMDB(), "-cache", t.TempDir()}
+}
+
+var impactApp = filepath.Join("..", "..", "testdata", "fixtures", "impact", "app")
+
+func TestImpactCommandText(t *testing.T) {
+	args := append(append([]string{"impact"}, meterFlags(t)...), "example.com/meter@v1.1.0", impactApp)
+	var out, errb bytes.Buffer
+	code := run(args, &out, &errb)
+	if code != 1 {
+		t.Fatalf("exit %d, want 1\n%s%s", code, out.String(), errb.String())
+	}
+	// the four lines go build fails at, see testdata/fixtures/impact/README.md
+	for _, want := range []string{
+		"example.com/meter v1.0.0 -> v1.1.0 (minor step) in example.com/app\n",
+		"main.go:15:18  meter.Parse",
+		"main.go:20:14  meter.Reading.Scale",
+		"main.go:23:16  meter.Base.Label",
+		"main.go:24:16  meter.Source.Close",
+		"4 places in your code hit 4 of 5 incompatible changes (12 references to the module)\n",
+		"not used here: meter.Max\n",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "meter.Format") || strings.Contains(out.String(), "main.go:19:") {
+		t.Errorf("unchanged Format reported:\n%s", out.String())
+	}
+}
+
+func TestImpactCommandJSON(t *testing.T) {
+	args := append(append([]string{"impact", "-json"}, meterFlags(t)...), "example.com/meter@v1.1.0", impactApp)
+	var out, errb bytes.Buffer
+	if code := run(args, &out, &errb); code != 1 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var r struct {
+		From, To, Replace string
+		Hits              []struct {
+			File   string `json:"file"`
+			Line   int    `json:"line"`
+			Symbol string `json:"symbol"`
+			Match  string `json:"match"`
+			Change struct {
+				Symbol string `json:"symbol"`
+			} `json:"change"`
+		} `json:"hits"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, h := range r.Hits {
+		got = append(got, fmt.Sprintf("%s:%d %s->%s %s", h.File, h.Line, h.Symbol, h.Change.Symbol, h.Match))
+	}
+	want := "main.go:15 Parse->Parse symbol|main.go:20 Reading.Scale->Reading.Scale symbol|main.go:23 Base.Label->Base.Label symbol|main.go:24 Source->Source.Close interface"
+	if strings.Join(got, "|") != want || r.From != "v1.0.0" || r.To != "v1.1.0" || r.Replace != "../meter/v1.0.0" {
+		t.Errorf("got %s from %s to %s replace %s", strings.Join(got, "|"), r.From, r.To, r.Replace)
+	}
+}
+
+func TestImpactCommandSafeUpgradeExits0(t *testing.T) {
+	args := append(append([]string{"impact"}, meterFlags(t)...), "example.com/meter@v1.0.1", impactApp)
+	var out, errb bytes.Buffer
+	if code := run(args, &out, &errb); code != 0 {
+		t.Fatalf("exit %d, want 0\n%s%s", code, out.String(), errb.String())
+	}
+	if !strings.Contains(out.String(), "0 places in your code hit 0 of 0 incompatible changes") || !strings.Contains(out.String(), "OK: ") {
+		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+func TestImpactCommandErrors(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"impact"}, "Usage:"},
+		{[]string{"impact", "example.com/meter", impactApp}, "want <module>@<version>"},
+		{[]string{"impact", "example.com/meter@1.1", impactApp}, "want <module>@<version>"},
+		{[]string{"impact", "example.com/nope@v1.0.0", impactApp}, "does not require example.com/nope"},
+		{[]string{"impact", "example.com/meter@v1.0.0", impactApp}, "already requires example.com/meter v1.0.0"},
+		{[]string{"impact", "example.com/meter@v1.1.0", t.TempDir()}, "go.mod"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(c.args, &out, &errb); code != 2 || !strings.Contains(errb.String(), c.want) {
+			t.Errorf("%v: exit %d stderr %q, want 2 and %q", c.args, code, errb.String(), c.want)
+		}
 	}
 }
