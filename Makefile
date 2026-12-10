@@ -1,4 +1,4 @@
-.PHONY: build test vet bench bench-real study agree warnings eval js-test
+.PHONY: build test vet bench bench-real study agree warnings eval js-test readme-images
 
 build:
 	go build -o bin/semver-drift ./cmd/semver-drift
@@ -33,3 +33,8 @@ agree:
 
 js-test:
 	cd extension && npm test
+	node --test scripts/capture/frames.test.mjs
+
+# the side panel screenshot and the impact gif in docs/img from real runs (needs chrome, ffmpeg and the study store)
+readme-images:
+	scripts/readme_images.sh

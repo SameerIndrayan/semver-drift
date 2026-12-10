@@ -36,3 +36,5 @@ jobs:
       - name: node:test
         working-directory: extension
         run: npm test
+      - name: node:test readme gif frames
+        run: node --test scripts/capture/frames.test.mjs
