@@ -250,7 +250,7 @@ func Reason(note string) string {
 		return "needs newer go"
 	case strings.Contains(note, "no importable packages"):
 		return "no importable packages"
-	case strings.Contains(note, "undefined:"), strings.Contains(note, "cannot use"):
+	case strings.Contains(note, "undefined:"), strings.Contains(note, "cannot use"), strings.Contains(note, "could not import"):
 		return "a release does not type-check"
 	case note == "":
 		return "no note"

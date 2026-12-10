@@ -130,6 +130,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		kept:     filepath.Join(abs, "warnings", "results"),
 		fresh:    *fresh,
 		modcache: strings.TrimSpace(string(mc)),
+		cache:    abs,
 	}
 	results := make([]warnings.Result, len(cases))
 	next := make(chan int)
@@ -216,6 +217,18 @@ type measurer struct {
 	fresh bool
 
 	modcache string // go env GOMODCACHE, errors in dependencies are shown relative to it
+	cache    string // absolute cache dir, cut from notes so results hold no local paths
+}
+
+// clean cuts local directories out of a note, the results are committed
+func (m *measurer) clean(s string) string {
+	sep := string(filepath.Separator)
+	for _, p := range []string{m.work, m.modcache, m.cache} {
+		if p != "" {
+			s = strings.ReplaceAll(s, p+sep, "")
+		}
+	}
+	return s
 }
 
 func keyName(c warnings.Case) string {
@@ -229,12 +242,14 @@ func (m *measurer) measure(ctx context.Context, c warnings.Case) warnings.Result
 		if b, err := os.ReadFile(file); err == nil {
 			var r warnings.Result
 			if json.Unmarshal(b, &r) == nil && r.Case == c && r.Status != warnings.StatusError {
+				r.Note = m.clean(r.Note)
 				return r
 			}
 		}
 	}
 	r := m.measureNow(ctx, c)
 	r.Case = c
+	r.Note = m.clean(r.Note)
 	if r.Status != warnings.StatusError && ctx.Err() == nil {
 		if err := os.MkdirAll(m.kept, 0o755); err == nil {
 			if b, err := json.MarshalIndent(r, "", " "); err == nil {

@@ -327,11 +327,12 @@ func TestFixtureAgainstCompiler(t *testing.T) {
 
 func TestReason(t *testing.T) {
 	for note, want := range map[string]string{
-		"go list -m all: go: go.opentelemetry.io/otel@v1.37.0 (replaced by ../): reading ../go.mod": "go.mod replaces a module with a directory outside the zip",
-		"go build: package x/nsenter: build constraints exclude all Go files in /w":                 "a package builds only with cgo or on another platform",
-		"go: example.com/d@v1.1.0 requires go >= 1.24 (running go 1.23.4)":                          "needs newer go",
-		"v1.36.0: no importable packages / v1.37.0: no importable packages":                         "no importable packages",
-		"v0.2.1: /s/x.go:3:1: undefined: unix.Foo":                                                  "a release does not type-check",
+		"go list -m all: go: go.opentelemetry.io/otel@v1.37.0 (replaced by ../): reading ../go.mod":                   "go.mod replaces a module with a directory outside the zip",
+		"go build: package x/nsenter: build constraints exclude all Go files in /w":                                   "a package builds only with cgo or on another platform",
+		"go: example.com/d@v1.1.0 requires go >= 1.24 (running go 1.23.4)":                                            "needs newer go",
+		"v1.36.0: no importable packages / v1.37.0: no importable packages":                                           "no importable packages",
+		"v0.2.1: /s/x.go:3:1: undefined: unix.Foo":                                                                    "a release does not type-check",
+		"v1.36.0: /s/config.go:6:8: could not import go.opentelemetry.io/otel/attribute (invalid package name: \"\")": "a release does not type-check",
 		"something new": "other",
 	} {
 		if got := Reason(note); got != want {

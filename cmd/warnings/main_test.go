@@ -62,3 +62,12 @@ func TestCopyTree(t *testing.T) {
 		t.Error("symlink copied without error")
 	}
 }
+
+func TestClean(t *testing.T) {
+	m := &measurer{work: "/r/.cache/warnings/work", modcache: "/r/.cache/gomod", cache: "/r/.cache"}
+	in := "go build: /r/.cache/warnings/work/c=v1/x.go:1:2: bad / /r/.cache/gomod/ex.com/d@v1.0.0/d.go:3:4: bad / /r/.cache/src/ex.com/e@v1/e.go:5:6: bad"
+	want := "go build: c=v1/x.go:1:2: bad / ex.com/d@v1.0.0/d.go:3:4: bad / src/ex.com/e@v1/e.go:5:6: bad"
+	if got := m.clean(in); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
