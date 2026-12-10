@@ -755,7 +755,7 @@ groups, each one step further from the raw data.
 |---|---|---|---|
 | one release pair | `proxy`, `sumcheck`, `fetch`, `surface`, `drift`, `versions`, `analyze`, `store` | a module and two versions | one report: verdict, step, list of changes |
 | your project | `usage`, `impact` | a project folder and a proposed upgrade | the lines that use a changed symbol |
-| measurements | `sample`, `history`, `study`, `agree`, `warnings`, `eval` | the sample, hand labels, pinned projects | the tables in `data/results/` |
+| measurements | `sample`, `history`, `study`, `agree`, `warnings`, `eval`, `bench` | the sample, hand labels, pinned projects | the tables in `data/results/` and `docs/results/` |
 | output and serving | `report`, `server` | reports from the groups above | text, JSON, the local API |
 | offline tests | `testproxy` | fixture folders | a fake module proxy and checksum database |
 
@@ -904,3 +904,63 @@ v1+ patch releases: 179 breaking and 240 compatible, so 179/419 = 42.7%
 (38.1%-47.5%). The 285 unknown pairs are not in that fraction, so the
 table also shows the two extremes: if all were compatible, 179/704 =
 25.4%; if all were breaking, (179 + 285)/704 = 65.9%.
+
+## 18. How long one pair takes: median and p90 over a drawn sample
+
+The first benchmark timed six pairs picked by hand (cobra, four testify
+releases, yaml.v3). Those are small, popular modules, so they say little
+about a typical pair. `cmd/bench -sample` instead draws pairs from all
+2369 consecutive pairs in `data/sample/releases.json`.
+
+**The draw.** Every pair gets a number: the first 8 bytes of
+`sha256(seed + " " + module@old..new)`. Pairs are sorted by that number and
+the first n are taken. This is the same trick as the hand-label draw in
+section 10: nobody chooses the pairs, the same seed always gives the same
+pairs, and asking for 30 instead of 20 keeps the first 20. Every pair has
+the same chance, so the draw follows the sample's mix: with seed
+`issue-15`, 30 pairs gave 14 v0, 10 patch and 6 minor, against an
+expected 13.7, 8.9 and 7.4 from the sample's 1084, 704 and 581.
+
+**What is timed.** `analyze.Diff` already records three stages:
+
+- fetch: download the zip (or find it on disk), check its hash, unzip it
+  (or find the finished folder)
+- load: type-check every package with `go/packages`, which may also
+  download the release's own dependencies into the Go module cache
+- diff: apidiff and the sorting of changes
+
+Cold is the first call for a pair, with an empty cache. Cached is the
+same pair again three times with a new analyzer, so the zip and folder
+are reused but the type-check runs again; each stage takes its own median
+over those three.
+
+**Why median and p90, not the mean.** Run 1 had three pairs over 13 s
+(runc, prometheus/common v0.59.0 and cadvisor v0.19.4 at 18.6 s), most likely because
+their dependencies were being downloaded. They pull the mean cold total up
+to 4.9 s, while the median was 3.4 s. The median is the
+middle pair, so a few slow pairs move it very little. p90 says how bad the
+slow end is: 9 in 10 pairs finish by then.
+
+**Worked by hand, run 2, cold total.** The 30 times sorted, smallest
+first, start 169, 271, 429 ms (otelrestful twice, etcd client/pkg) and end
+2156, 2470, 2596, 2871 ms (x/net, grpc v1.40.1, then the two cadvisor
+pairs).
+
+- median: 30 is even, so take the mean of the 15th and 16th values,
+  cel-go v0.23.2 at 1200 ms and grpc v1.12.1 at 1239 ms: (1200 + 1239) / 2
+  = 1219.5, printed as 1220
+- p90, nearest rank: the rank is ceil(0.9 x 30) = 27, and the 27th value is
+  x/net at 2156 ms. Exactly 27 of 30 pairs (90%) took 2156 ms or less
+
+Nearest rank always returns a time that was really measured, never a
+value between two pairs. With 5 values it gives the largest
+(ceil(4.5) = 5), and with 11 values the 10th; both cases are in
+`internal/bench/bench_test.go`.
+
+**What the numbers show.** Between run 1 and run 2 only cold load changed
+much (median 2930 to 833 ms), so the first-run cost is dependency
+downloads, not this tool. Once those are local, type-checking is nearly
+all of the time (cached load median 741 ms of 765 ms total) and apidiff
+takes under 0.2 ms at the median. Making a study faster therefore means
+type-checking less (for example, only the packages that changed), not a
+faster diff.

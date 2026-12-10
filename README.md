@@ -150,12 +150,13 @@ flowchart LR
     AG[agree<br/>hand labels, kappa]
     WA[warnings<br/>raw vs matched, go build]
     EV[eval<br/>go get on pinned projects,<br/>precision and recall]
+    BE[bench<br/>seeded pair draw, median and p90]
   end
   subgraph out[Go: output and serving]
     RE[report<br/>text and JSON]
     SV[server<br/>loopback REST API]
     CLI[cmd/semver-drift<br/>diff, history, usage, impact, serve]
-    CMD[cmd/study, cmd/agree,<br/>cmd/warnings, cmd/eval]
+    CMD[cmd/study, cmd/agree,<br/>cmd/warnings, cmd/eval, cmd/bench]
   end
   subgraph tests[Go: offline tests]
     TP[testproxy<br/>fixture dirs as a module proxy]
@@ -182,6 +183,8 @@ flowchart LR
   CLI --> AN & HI & UG & IM & SV & RE
   CMD --> STU & AG & WA & EV & RE
   CMD --> ST
+  CMD --> BE
+  BE -->|data/sample/releases.json| SA
   SV --> AN & HI & IM & ST
   SA -->|data/sample/releases.json| SV
   TP -.->|stands in for P in tests and cmd/bench| PX
@@ -206,6 +209,7 @@ flowchart LR
 | `internal/history` | Every consecutive pair of one module with a job limit, in release order, with totals per verdict and per step |
 | `internal/report` | Text and JSON output for one pair and for a module timeline |
 | `internal/study` | Every pair of every sample module with a job limit, verdict counts per step (v1+ patch, v1+ minor, v0), breaking share with Wilson interval and the bounds if unknowns went either way, unknown reasons |
+| `internal/bench` | Seeded draw of release pairs from `data/sample` for `cmd/bench`, median and nearest-rank p90 of the fetch, load, diff and total times, cold and cached |
 | `internal/agree` | Seeded draw of pairs to label, labels CSV, 2x2 table, agreement with Wilson interval, Cohen's kappa, disagreement list |
 | `internal/testproxy` | Serves fixture directories as a module proxy (and a checksum database) on `httptest`, so the download, extract, load and diff path runs offline in tests and in `cmd/bench` |
 | `internal/store` | One JSON file per pair, keyed `module@old..new`, case-escaped paths, atomic rename on write, corrupt or stale files rejected |
@@ -224,9 +228,49 @@ tagged release, 2437 releases, 2369 consecutive pairs (704 patch, 581 minor,
 1084 v0). The verdicts of the study over those pairs are in
 [data/results/study.md](data/results/study.md) and `study.json`.
 
-Analysis time per release pair, `go run ./cmd/bench -real` (cold = empty
-semver-drift cache, but the shared Go module cache already held the
-dependencies; warm = sources already extracted, median of 5 runs):
+Analysis time per release pair on 30 pairs drawn by seed from the whole
+sample (2026-12-10, same machine, Go 1.23.4, macOS 26.5.1):
+
+    go run ./cmd/bench -sample data/sample/releases.json -pairs 30 -seed issue-15 -n 3
+
+Cold is the first analysis with an empty semver-drift cache for that pair
+(download from proxy.golang.org, extract, type-check, diff; no checksum
+database lookup). Cached is the median of 3 later analyses with the zips
+and extracted sources already on disk, so it is mostly type-checking
+again. The Go module cache, where the dependencies of the analysed release
+come from, is shared between runs. The draw has 14 v0, 10 patch and 6
+minor pairs (the sample has 1084, 704 and 581) and 8 breaking, 9
+compatible and 13 unknown verdicts, all 30 the same as in the study.
+Per-pair rows of both runs are in
+[docs/results/bench-sample.md](docs/results/bench-sample.md). Times in ms:
+
+| stage | run | cold median | cold p90 | cached median | cached p90 |
+|---|---|---:|---:|---:|---:|
+| fetch | 1 | 343 | 1018 | 8.3 | 65 |
+| load | 1 | 2930 | 9779 | 745 | 1047 |
+| diff | 1 | 0.10 | 6.8 | 0.10 | 7.5 |
+| total | 1 | 3420 | 10798 | 765 | 1078 |
+| fetch | 2 | 377 | 1007 | 9.0 | 66 |
+| load | 2 | 833 | 1141 | 741 | 1057 |
+| diff | 2 | 0.14 | 7.8 | 0.11 | 7.6 |
+| total | 2 | 1220 | 2156 | 765 | 1088 |
+
+Run 1 was the first time these pairs ran on this machine; run 2 is the
+same command right after. Only cold load changed much (median 2930 to 833
+ms, p90 9779 to 1141): in run 1, loading a release also filled the Go
+module cache with dependencies it did not have yet (cadvisor v0.19.4 to
+v0.19.5 took 17.4 s to load cold in run 1 and 0.6 s cached). So for a
+pair nobody on the machine has built against, expect seconds; once the
+dependencies are local, about 1.2 s cold and 0.8 s cached, almost all of
+it type-checking. The diff itself is under 0.2 ms at the median and under
+12 ms for every pair, so apidiff is never the bottleneck. Unknown pairs
+are cheap when they fail early (prometheus/common v0.68.0 to v0.68.1 needs
+a newer Go and stops after 44 ms of loading) and as slow as the rest when
+type-checking is what fails.
+
+The earlier hand-picked pairs, `go run ./cmd/bench -real` on 2026-12-08
+(older bench, total time only; cold = empty semver-drift cache, warm =
+median of 5 runs):
 
 | module | pair | step | status | incompatible | cold (ms) | warm median (ms) |
 |---|---|---|---|---:|---:|---:|
@@ -237,13 +281,14 @@ dependencies; warm = sources already extracted, median of 5 runs):
 | github.com/stretchr/testify | v1.11.1..v1.12.0 | minor | breaking | 8 | 1047 | 783 |
 | gopkg.in/yaml.v3 | v3.0.0..v3.0.1 | patch | compatible | 0 | 552 | 414 |
 
-Median over the 6 pairs: 1017 ms cold, 792 ms warm. With the report store
+Median over those 6 pairs: 1017 ms cold, 792 ms warm, in the same range as run 2
+above. With the report store
 (2026-12-08, same machine), `semver-drift diff github.com/spf13/cobra v1.7.0
 v1.8.0` took 2.52 s the first time (including the checksum database
 lookups) and a median of 5.6 ms over 5 later runs, each a new process that
 read the stored report and printed the same output. Offline fixture pair
-(`go run ./cmd/bench`, also run in CI): 171 ms cold, 45 ms warm, with the 5
-incompatible changes worked out by hand in
+(`go run ./cmd/bench`, also run in CI, 2026-12-10): 136 ms cold and 47 ms
+cached in total, with the 5 incompatible changes worked out by hand in
 [testdata/fixtures/shapes/README.md](testdata/fixtures/shapes/README.md).
 
 These six pairs were picked by hand to exercise the pipeline; they say
@@ -702,7 +747,8 @@ make readme-images
 
 # measurements
 go run ./cmd/bench          # offline fixture
-go run ./cmd/bench -real    # real modules
+go run ./cmd/bench -real    # the six hand-picked real pairs
+go run ./cmd/bench -sample data/sample/releases.json -pairs 30 -seed issue-15 -n 3   # pairs drawn from the sample
 
 # raw diff warnings against usage matched ones on real upgrades of the
 # sample modules, each checked with go build (needs network; -steps,
