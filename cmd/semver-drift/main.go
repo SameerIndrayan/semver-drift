@@ -401,6 +401,10 @@ func runImpact(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "semver-drift: %s already requires %s %s\n", dir, mod, to)
 		return 2
 	}
+	if semver.Compare(to, from) < 0 {
+		fmt.Fprintf(stderr, "semver-drift: %s is older than the required %s, impact checks upgrades only\n", to, from) // a downgrade has no semver step to judge
+		return 2
+	}
 	res, err := usage.Load(dir, usage.Options{Tests: *tests})
 	if err == nil && res.Module == "" {
 		err = fmt.Errorf("no packages of a main module found in %s", dir)

@@ -515,6 +515,7 @@ func TestImpactCommandErrors(t *testing.T) {
 		{[]string{"impact", "example.com/meter@1.1", impactApp}, "want <module>@<version>"},
 		{[]string{"impact", "example.com/nope@v1.0.0", impactApp}, "does not require example.com/nope"},
 		{[]string{"impact", "example.com/meter@v1.0.0", impactApp}, "already requires example.com/meter v1.0.0"},
+		{[]string{"impact", "example.com/meter@v0.9.0", impactApp}, "older than the required v1.0.0"},
 		{[]string{"impact", "example.com/meter@v1.1.0", t.TempDir()}, "go.mod"},
 	} {
 		var out, errb bytes.Buffer
