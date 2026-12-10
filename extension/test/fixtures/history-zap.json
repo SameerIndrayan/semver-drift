@@ -1,0 +1,432 @@
+{
+    "module": "go.uber.org/zap",
+    "license": "MIT",
+    "releases": [
+        {
+            "version": "v1.0.0",
+            "published": "2017-03-15T00:02:06Z"
+        },
+        {
+            "version": "v1.1.0",
+            "published": "2017-03-31T23:04:27Z"
+        },
+        {
+            "version": "v1.2.0",
+            "published": "2017-04-14T05:12:42Z"
+        },
+        {
+            "version": "v1.3.0",
+            "published": "2017-04-25T15:39:44Z"
+        },
+        {
+            "version": "v1.4.0",
+            "published": "2017-05-12T21:13:22Z"
+        },
+        {
+            "version": "v1.4.1",
+            "published": "2017-06-08T15:36:15Z"
+        },
+        {
+            "version": "v1.5.0",
+            "published": "2017-07-23T00:16:03Z"
+        },
+        {
+            "version": "v1.6.0",
+            "published": "2017-08-31T06:45:26Z"
+        },
+        {
+            "version": "v1.7.0",
+            "published": "2017-09-21T19:08:14Z"
+        },
+        {
+            "version": "v1.7.1",
+            "published": "2017-09-25T19:53:02Z"
+        },
+        {
+            "version": "v1.8.0",
+            "published": "2018-04-13T23:02:07Z"
+        },
+        {
+            "version": "v1.9.0",
+            "published": "2018-07-19T21:35:11Z"
+        },
+        {
+            "version": "v1.9.1",
+            "published": "2018-08-06T18:05:53Z"
+        },
+        {
+            "version": "v1.10.0",
+            "published": "2019-04-30T01:48:40Z"
+        },
+        {
+            "version": "v1.11.0",
+            "published": "2019-10-21T20:36:32Z"
+        },
+        {
+            "version": "v1.12.0",
+            "published": "2019-10-30T01:33:56Z"
+        },
+        {
+            "version": "v1.13.0",
+            "published": "2019-11-13T22:25:17Z"
+        },
+        {
+            "version": "v1.14.0",
+            "published": "2020-02-20T16:54:39Z"
+        },
+        {
+            "version": "v1.14.1",
+            "published": "2020-03-15T15:46:27Z"
+        },
+        {
+            "version": "v1.15.0",
+            "published": "2020-04-23T21:40:26Z"
+        },
+        {
+            "version": "v1.16.0",
+            "published": "2020-09-01T21:18:33Z"
+        },
+        {
+            "version": "v1.17.0",
+            "published": "2021-05-25T21:53:22Z"
+        },
+        {
+            "version": "v1.18.0",
+            "published": "2021-06-28T17:58:16Z"
+        },
+        {
+            "version": "v1.18.1",
+            "published": "2021-06-28T19:13:07Z"
+        },
+        {
+            "version": "v1.19.0",
+            "published": "2021-08-09T16:35:44Z"
+        },
+        {
+            "version": "v1.19.1",
+            "published": "2021-09-08T21:32:28Z"
+        },
+        {
+            "version": "v1.20.0",
+            "published": "2022-01-04T19:15:23Z"
+        },
+        {
+            "version": "v1.21.0",
+            "published": "2022-02-07T16:54:02Z"
+        },
+        {
+            "version": "v1.22.0",
+            "published": "2022-08-08T19:16:28Z"
+        },
+        {
+            "version": "v1.23.0",
+            "published": "2022-08-24T15:40:16Z"
+        },
+        {
+            "version": "v1.24.0",
+            "published": "2022-11-30T18:27:43Z"
+        },
+        {
+            "version": "v1.25.0",
+            "published": "2023-08-02T05:47:56Z"
+        },
+        {
+            "version": "v1.26.0",
+            "published": "2023-09-14T20:29:58Z"
+        },
+        {
+            "version": "v1.27.0",
+            "published": "2024-02-20T20:55:06Z"
+        },
+        {
+            "version": "v1.27.1",
+            "published": "2025-11-19T21:20:44Z"
+        },
+        {
+            "version": "v1.28.0",
+            "published": "2026-04-28T02:13:09Z"
+        }
+    ],
+    "pairs": [
+        {
+            "old": "v1.0.0",
+            "new": "v1.1.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.1.0",
+            "new": "v1.2.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.2.0",
+            "new": "v1.3.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.3.0",
+            "new": "v1.4.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.4.0",
+            "new": "v1.4.1",
+            "step": "patch",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.4.1",
+            "new": "v1.5.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.5.0",
+            "new": "v1.6.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.6.0",
+            "new": "v1.7.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.7.0",
+            "new": "v1.7.1",
+            "step": "patch",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.7.1",
+            "new": "v1.8.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.8.0",
+            "new": "v1.9.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.9.0",
+            "new": "v1.9.1",
+            "step": "patch",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.9.1",
+            "new": "v1.10.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.10.0",
+            "new": "v1.11.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.11.0",
+            "new": "v1.12.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.12.0",
+            "new": "v1.13.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.13.0",
+            "new": "v1.14.0",
+            "step": "minor",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.14.0",
+            "new": "v1.14.1",
+            "step": "patch",
+            "status": "not_analysed",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.14.1",
+            "new": "v1.15.0",
+            "step": "minor",
+            "status": "breaking",
+            "breaking": 11,
+            "violation": true
+        },
+        {
+            "old": "v1.15.0",
+            "new": "v1.16.0",
+            "step": "minor",
+            "status": "breaking",
+            "breaking": 2,
+            "violation": true
+        },
+        {
+            "old": "v1.16.0",
+            "new": "v1.17.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.17.0",
+            "new": "v1.18.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.18.0",
+            "new": "v1.18.1",
+            "step": "patch",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.18.1",
+            "new": "v1.19.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.19.0",
+            "new": "v1.19.1",
+            "step": "patch",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.19.1",
+            "new": "v1.20.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.20.0",
+            "new": "v1.21.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.21.0",
+            "new": "v1.22.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.22.0",
+            "new": "v1.23.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.23.0",
+            "new": "v1.24.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.24.0",
+            "new": "v1.25.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.25.0",
+            "new": "v1.26.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.26.0",
+            "new": "v1.27.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.27.0",
+            "new": "v1.27.1",
+            "step": "patch",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        },
+        {
+            "old": "v1.27.1",
+            "new": "v1.28.0",
+            "step": "minor",
+            "status": "compatible",
+            "breaking": 0,
+            "violation": false
+        }
+    ]
+}
