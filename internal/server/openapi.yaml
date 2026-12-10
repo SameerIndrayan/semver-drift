@@ -1,10 +1,15 @@
 openapi: 3.0.3
 info:
   title: semver-drift local API
-  version: 0.1.0
+  version: 0.2.0
   description: >
     Served by `semver-drift serve` on a loopback address only. Read by the
     browser extension. Every error has the shape {"error": {"code", "message"}}.
+    Requests with a Host header that is not a loopback name, or with an
+    Origin that is not allowed, get 403 on every path. An OPTIONS preflight
+    from an allowed origin gets 204. Objects are closed: a field that is not
+    listed here is a contract change, and internal/server/contract_test.go
+    fails on it.
 paths:
   /api/v1/health:
     get:
@@ -16,12 +21,15 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
+                required: [status, modules]
                 properties:
-                  status: {type: string, example: ok}
+                  status: {type: string, enum: [ok]}
                   modules: {type: integer}
+        "403": {$ref: "#/components/responses/Error"}
   /api/v1/history:
     get:
-      summary: Releases of one sampled module and the verdict of each analysed pair.
+      summary: Releases of one sampled module and the verdict of each consecutive pair analysed so far (in memory or on disk).
       parameters:
         - {name: module, in: query, required: true, schema: {type: string}, example: github.com/spf13/cobra}
       responses:
@@ -31,7 +39,30 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/History"}
         "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
+  /api/v1/history/stored:
+    get:
+      summary: >
+        Every pair of one module with a report in the store, from earlier
+        diff, history or study runs, with its changes and totals. Never
+        analyses. Works for modules outside the sample; a module with
+        nothing stored has empty pairs. Pairs need not be consecutive.
+      parameters:
+        - {name: module, in: query, required: true, schema: {type: string}, example: gopkg.in/yaml.v3}
+      responses:
+        "200":
+          description: Stored timeline.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StoredHistory"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "503":
+          description: The server runs with -store off (code store_off).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /api/v1/diff:
     get:
       summary: Compare two releases; analysed on first request. Compatible and breaking results are kept on disk and survive a restart.
@@ -46,67 +77,206 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Report"}
         "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
+  /api/v1/impact:
+    get:
+      summary: >
+        Like the impact command: read the version of module that dir/go.mod
+        requires, diff it against to, list every symbol of the module the
+        project uses and return the places where a used symbol breaks. dir
+        must be absolute and inside a directory given to serve -projects;
+        without -projects every request gets 403 project_not_allowed.
+      parameters:
+        - {name: dir, in: query, required: true, schema: {type: string}, example: /home/me/src/app}
+        - {name: module, in: query, required: true, schema: {type: string}, example: github.com/spf13/cobra}
+        - {name: to, in: query, required: true, schema: {type: string}, example: v1.8.0}
+        - {name: tests, in: query, required: false, schema: {type: boolean, default: false}, description: also read _test.go files}
+      responses:
+        "200":
+          description: Impact report. affected is true when a used symbol breaks (the command exits 1 then).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Impact"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "422":
+          description: The project could not be loaded with go list (code project_not_loaded).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /api/v1/openapi.yaml:
     get:
       summary: This document.
       responses:
-        "200": {description: OpenAPI description}
+        "200":
+          description: OpenAPI description
+          content:
+            application/yaml:
+              schema: {type: string}
+        "403": {$ref: "#/components/responses/Error"}
 components:
   responses:
     Error:
       description: Error
       content:
         application/json:
-          schema:
-            type: object
-            properties:
-              error:
-                type: object
-                properties:
-                  code: {type: string, enum: [bad_request, module_not_in_sample, host_not_allowed, origin_not_allowed]}
-                  message: {type: string}
+          schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [bad_request, module_not_in_sample, host_not_allowed, origin_not_allowed, store_off, project_not_allowed, project_not_loaded]
+            message: {type: string}
+    Step: {type: string, enum: [patch, minor, major, v0, prerelease, invalid]}
+    Release:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: string}
+        published: {type: string, format: date-time, description: from deps.dev, left out when unknown}
+    Change:
+      type: object
+      additionalProperties: false
+      required: [package, symbol, kind, breaking, message]
+      properties:
+        package: {type: string}
+        symbol: {type: string, description: '"" for a whole package'}
+        kind: {type: string, enum: [removed, signature-changed, type-changed, added, other]}
+        breaking: {type: boolean}
+        message: {type: string}
     History:
       type: object
+      additionalProperties: false
+      required: [module, license, releases, pairs]
       properties:
         module: {type: string}
         license: {type: string}
-        releases:
-          type: array
-          items:
-            type: object
-            properties:
-              version: {type: string}
-              published: {type: string, format: date-time}
+        releases: {type: array, items: {$ref: "#/components/schemas/Release"}}
         pairs:
           type: array
           items:
             type: object
+            additionalProperties: false
+            required: [old, new, step, status, breaking, violation]
             properties:
               old: {type: string}
               new: {type: string}
-              step: {type: string, enum: [patch, minor, major, v0, prerelease, invalid]}
+              step: {$ref: "#/components/schemas/Step"}
               status: {type: string, enum: [not_analysed, compatible, breaking, unknown]}
               breaking: {type: integer}
               violation: {type: boolean}
+    Tally:
+      type: object
+      additionalProperties: false
+      required: [pairs, compatible, breaking, unknown]
+      properties:
+        pairs: {type: integer}
+        compatible: {type: integer}
+        breaking: {type: integer}
+        unknown: {type: integer}
+    StoredHistory:
+      type: object
+      additionalProperties: false
+      required: [module, releases, pairs, summary]
+      properties:
+        module: {type: string}
+        license: {type: string, description: only for modules in the sample}
+        releases:
+          type: array
+          description: every version some stored pair names, in semver order
+          items: {$ref: "#/components/schemas/Release"}
+        pairs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [old, new, step, status, violation, incompatible_changes, compatible_changes, from_store, changes]
+            properties:
+              old: {type: string}
+              new: {type: string}
+              step: {$ref: "#/components/schemas/Step"}
+              status: {type: string, enum: [compatible, breaking]}
+              violation: {type: boolean}
+              incompatible_changes: {type: integer}
+              compatible_changes: {type: integer}
+              from_store: {type: boolean}
+              changes: {type: array, items: {$ref: "#/components/schemas/Change"}}
+              errors: {type: array, items: {type: string}}
+        summary:
+          type: object
+          additionalProperties: false
+          required: [releases, violations, pairs, compatible, breaking, unknown, steps]
+          properties:
+            releases: {type: integer}
+            violations: {type: integer}
+            pairs: {type: integer}
+            compatible: {type: integer}
+            breaking: {type: integer}
+            unknown: {type: integer}
+            steps:
+              type: object
+              description: one tally per step that occurs, keyed by step
+              additionalProperties: {$ref: "#/components/schemas/Tally"}
     Report:
       type: object
+      additionalProperties: false
+      required: [module, old, new, step, status, changes, counts]
       properties:
         module: {type: string}
         old: {type: string}
         new: {type: string}
-        step: {type: string}
+        step: {$ref: "#/components/schemas/Step"}
         status: {type: string, enum: [compatible, breaking, unknown]}
         errors: {type: array, items: {type: string}}
         counts: {type: object, additionalProperties: {type: integer}}
-        changes:
-          type: array
-          items:
-            type: object
-            properties:
-              package: {type: string}
-              symbol: {type: string}
-              kind: {type: string, enum: [removed, signature-changed, type-changed, added, other]}
-              breaking: {type: boolean}
-              message: {type: string}
+        changes: {type: array, items: {$ref: "#/components/schemas/Change"}}
+    Hit:
+      type: object
+      additionalProperties: false
+      required: [file, line, col, module, package, symbol, kind, change, match]
+      properties:
+        file: {type: string, description: slash path relative to the project root}
+        line: {type: integer}
+        col: {type: integer}
+        module: {type: string}
+        version: {type: string}
+        replace: {type: string}
+        package: {type: string}
+        symbol: {type: string}
+        kind: {type: string, enum: [func, method, type, field, var, const]}
+        alias: {type: string}
+        type_args: {type: array, items: {type: string}}
+        promoted: {type: array, items: {type: string}}
+        form: {type: string, enum: [method value, method expression, embedded field]}
+        change: {$ref: "#/components/schemas/Change"}
+        match: {type: string, enum: [symbol, type, package, interface]}
+    Impact:
+      type: object
+      additionalProperties: false
+      required: [project, dir, module, from, to, step, status, refs, breaking_changes, hits, unused_breaking, affected]
+      properties:
+        project: {type: string, description: main module path}
+        dir: {type: string}
+        module: {type: string}
+        from: {type: string, description: version go.mod requires now}
+        to: {type: string}
+        step: {$ref: "#/components/schemas/Step"}
+        status: {type: string, enum: [compatible, breaking, unknown], description: verdict of the plain api diff}
+        replace: {type: string, description: go.mod replace target; the diff still uses proxy releases}
+        refs: {type: integer, description: places the project uses the module}
+        breaking_changes: {type: integer}
+        hits: {type: array, items: {$ref: "#/components/schemas/Hit"}}
+        unused_breaking: {type: array, items: {$ref: "#/components/schemas/Change"}}
+        errors: {type: array, items: {type: string}}
+        affected: {type: boolean}

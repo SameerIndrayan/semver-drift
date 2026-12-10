@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +16,8 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
 	"github.com/SameerIndrayan/semver-drift/internal/store"
+	"github.com/SameerIndrayan/semver-drift/internal/surface"
+	"github.com/SameerIndrayan/semver-drift/internal/usage"
 	"github.com/SameerIndrayan/semver-drift/internal/versions"
 )
 
@@ -234,5 +238,177 @@ func TestOpenAPIServed(t *testing.T) {
 	rec, _ := do(t, s.Handler(), "/api/v1/openapi.yaml", nil)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "/api/v1/diff:") {
 		t.Errorf("openapi: %d", rec.Code)
+	}
+}
+
+func TestStoredHistory(t *testing.T) {
+	st, _ := store.Open(t.TempDir())
+	s, d := newServer()
+	s.Store = st
+	h := s.Handler()
+	// nothing stored yet is an empty timeline, not an error
+	rec, body := do(t, h, "/api/v1/history/stored?module=example.com/m", nil)
+	if rec.Code != 200 || len(body["pairs"].([]any)) != 0 || body["license"] != "MIT" {
+		t.Fatalf("%d %v", rec.Code, body)
+	}
+	// a pair analysed through diff is written by the analyzer, done here by hand
+	rep, _, _ := d.Diff(context.Background(), "example.com/m", "v1.0.0", "v1.1.0")
+	st.Put(rep)
+	// a module outside the sample, stored by an earlier cli history run
+	other, _, _ := d.Diff(context.Background(), "example.com/other", "v2.0.0", "v2.0.1")
+	st.Put(other)
+	d.calls = 0
+
+	_, body = do(t, h, "/api/v1/history/stored?module=example.com/m", nil)
+	pairs := body["pairs"].([]any)
+	p0 := pairs[0].(map[string]any)
+	if len(pairs) != 1 || p0["status"] != "breaking" || p0["violation"] != true || p0["incompatible_changes"] != 1.0 || p0["from_store"] != true {
+		t.Errorf("stored pairs = %v", pairs)
+	}
+	sum := body["summary"].(map[string]any)
+	if sum["releases"] != 2.0 || sum["breaking"] != 1.0 || sum["violations"] != 1.0 {
+		t.Errorf("summary = %v", sum)
+	}
+	rec, body = do(t, h, "/api/v1/history/stored?module=example.com/other", nil)
+	if rec.Code != 200 || len(body["pairs"].([]any)) != 1 || body["license"] != nil {
+		t.Errorf("module outside the sample: %d %v", rec.Code, body) // no licence known, field left out
+	}
+	if d.calls != 0 {
+		t.Errorf("stored history analysed %d pairs, want 0", d.calls)
+	}
+
+	for target, want := range map[string]string{
+		"/api/v1/history/stored":                  "bad_request",
+		"/api/v1/history/stored?module=../../etc": "bad_request",
+	} {
+		rec, body := do(t, h, target, nil)
+		if rec.Code != 400 || errCode(body) != want {
+			t.Errorf("%s: %d %v", target, rec.Code, body)
+		}
+	}
+	s.Store = nil // serve -store off
+	rec, body = do(t, h, "/api/v1/history/stored?module=example.com/m", nil)
+	if rec.Code != 503 || errCode(body) != "store_off" {
+		t.Errorf("no store: %d %v", rec.Code, body)
+	}
+}
+
+var impactFx = filepath.Join("..", "..", "testdata", "fixtures", "impact")
+
+// fixtureDiffer diffs the two meter releases of the impact fixture from disk, no proxy
+type fixtureDiffer struct {
+	t     *testing.T
+	calls int
+}
+
+func (d *fixtureDiffer) Diff(ctx context.Context, m, a, b string) (*drift.Report, analyze.Timing, error) {
+	d.calls++
+	load := func(v string) *surface.Surface {
+		s, err := surface.Load(filepath.Join(impactFx, "meter", v), m, v)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		return s
+	}
+	return drift.Compare(load(a), load(b)), analyze.Timing{}, nil
+}
+
+func impactServer(t *testing.T) (*Server, *fixtureDiffer, string) {
+	t.Helper()
+	root, err := filepath.Abs(impactFx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &fixtureDiffer{t: t}
+	s := New(d, nil, nil)
+	s.Projects = []string{root}
+	return s, d, root
+}
+
+func impactURL(dir, mod, to string) string {
+	return "/api/v1/impact?" + url.Values{"dir": {dir}, "module": {mod}, "to": {to}}.Encode()
+}
+
+// the same four lines as the table in testdata/fixtures/impact/README.md, checked there against go build
+func TestImpactFixture(t *testing.T) {
+	s, d, root := impactServer(t)
+	h := s.Handler()
+	app := filepath.Join(root, "app")
+	rec, body := do(t, h, impactURL(app, "example.com/meter", "v1.1.0"), nil)
+	if rec.Code != 200 {
+		t.Fatalf("%d %v", rec.Code, body)
+	}
+	var got []string
+	for _, x := range body["hits"].([]any) {
+		hit := x.(map[string]any)
+		got = append(got, fmt.Sprintf("%s:%v:%v %s", hit["file"], hit["line"], hit["col"], hit["change"].(map[string]any)["symbol"]))
+	}
+	want := "main.go:15:18 Parse,main.go:20:14 Reading.Scale,main.go:23:16 Base.Label,main.go:24:16 Source.Close"
+	if strings.Join(got, ",") != want {
+		t.Errorf("hits %v, want %s", got, want)
+	}
+	if body["affected"] != true || body["from"] != "v1.0.0" || body["breaking_changes"] != 5.0 || body["refs"] != 12.0 ||
+		body["replace"] != "../meter/v1.0.0" || len(body["unused_breaking"].([]any)) != 1 {
+		t.Errorf("header %v", body)
+	}
+	do(t, h, impactURL(app, "example.com/meter", "v1.1.0"), nil)
+	if d.calls != 1 {
+		t.Errorf("differ called %d times, want 1 (the pair is cached)", d.calls)
+	}
+}
+
+func TestImpactErrors(t *testing.T) {
+	s, _, root := impactServer(t)
+	h := s.Handler()
+	app := filepath.Join(root, "app")
+	outside := t.TempDir()
+	allowed := t.TempDir()
+	s.Projects = append(s.Projects, allowed)
+	link := filepath.Join(allowed, "link") // inside an allowed root but pointing out of it
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	sibling := filepath.Join(root, "app", "..", "..", "usage") // outside the root once cleaned
+	cases := []struct {
+		target string
+		status int
+		code   string
+	}{
+		{"/api/v1/impact?module=example.com/meter&to=v1.1.0", 400, "bad_request"},
+		{impactURL(app, "example.com/meter", "1.1"), 400, "bad_request"},
+		{impactURL(app, "example.com/meter", "v1.1.0") + "&tests=maybe", 400, "bad_request"},
+		{impactURL("app", "example.com/meter", "v1.1.0"), 403, "project_not_allowed"}, // relative
+		{impactURL(outside, "example.com/meter", "v1.1.0"), 403, "project_not_allowed"},
+		{impactURL(link, "example.com/meter", "v1.1.0"), 403, "project_not_allowed"},
+		{impactURL(sibling, "example.com/meter", "v1.1.0"), 403, "project_not_allowed"},
+		{impactURL(app, "example.com/other", "v1.1.0"), 400, "bad_request"},  // go.mod does not require it
+		{impactURL(app, "example.com/meter", "v1.0.0"), 400, "bad_request"},  // the required version
+		{impactURL(app, "example.com/meter", "v0.9.0"), 400, "bad_request"},  // a downgrade
+		{impactURL(root, "example.com/meter", "v1.1.0"), 400, "bad_request"}, // no go.mod at the root
+	}
+	for _, c := range cases {
+		rec, body := do(t, h, c.target, nil)
+		if rec.Code != c.status || errCode(body) != c.code {
+			t.Errorf("%s: %d %v, want %d %s", c.target, rec.Code, body, c.status, c.code)
+		}
+	}
+
+	s.Usage = func(string, usage.Options) (*usage.Result, error) { return nil, fmt.Errorf("go list failed") }
+	rec, body := do(t, h, impactURL(app, "example.com/meter", "v1.1.0"), nil)
+	if rec.Code != 422 || errCode(body) != "project_not_loaded" {
+		t.Errorf("load failure: %d %v", rec.Code, body)
+	}
+	s.Projects = nil // serve without -projects
+	rec, body = do(t, h, impactURL(app, "example.com/meter", "v1.1.0"), nil)
+	if rec.Code != 403 || errCode(body) != "project_not_allowed" {
+		t.Errorf("impact off: %d %v", rec.Code, body)
+	}
+}
+
+func TestDiffNeverSendsNull(t *testing.T) {
+	s, _ := newServer() // the stub report has no counts
+	rec, body := do(t, s.Handler(), "/api/v1/diff?module=example.com/m&from=v1.0.0&to=v1.1.0", nil)
+	if rec.Code != 200 || body["counts"] == nil || body["changes"] == nil {
+		t.Errorf("%d %v", rec.Code, body)
 	}
 }
