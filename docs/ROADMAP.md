@@ -59,3 +59,6 @@ Next stages, one pull request each, roughly in this order:
     HOW_IT_WORKS sections 16 and 17 walk the packages and the real eval
     cases); still open: "What I learned", "Next steps", CI badge, and a
     v1.0.0 release.
+13. Sampled benchmark (done): `cmd/bench -sample` draws 30 pairs by seed
+    from `data/sample` and reports median and p90 of fetch, load and diff,
+    cold and cached; the fixture run stays in CI.

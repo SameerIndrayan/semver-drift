@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- `cmd/bench -sample data/sample/releases.json -pairs 30 -seed issue-15`
+  draws release pairs by seed from the whole sample and prints fetch,
+  load, diff and total time per pair, with the median and p90 of each
+  stage cold and cached (`make bench-sample`). The README Results show two
+  runs of 30 pairs with the command and machine; the offline fixture run
+  stays the default and still runs in CI.
+
 - The README architecture diagram and table now cover every package in
   `internal/` (study, agree, warnings, eval, report and testproxy were
   missing), grouped by what each part does; a test fails when a package is
