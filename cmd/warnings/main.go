@@ -116,7 +116,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		cases = cases[:*limit]
 	}
 
-	m := &measurer{a: a, work: filepath.Join(*cache, "warnings", "work"), kept: filepath.Join(*cache, "warnings", "results"), fresh: *fresh}
+	mc, err := exec.Command("go", "env", "GOMODCACHE").Output()
+	if err != nil {
+		return fail(fmt.Errorf("go env GOMODCACHE: %w", err))
+	}
+	m := &measurer{modcache: strings.TrimSpace(string(mc)), a: a, work: filepath.Join(*cache, "warnings", "work"), kept: filepath.Join(*cache, "warnings", "results"), fresh: *fresh}
 	results := make([]warnings.Result, len(cases))
 	next := make(chan int)
 	var wg sync.WaitGroup
@@ -200,6 +204,8 @@ type measurer struct {
 	work  string // copies of consumer sources that get edited
 	kept  string // one result file per upgrade so a rerun skips finished ones
 	fresh bool
+
+	modcache string // go env GOMODCACHE, errors in dependencies are shown relative to it
 }
 
 func keyName(c warnings.Case) string {
@@ -259,7 +265,7 @@ func (m *measurer) measureNow(ctx context.Context, c warnings.Case) warnings.Res
 		return errResult(warnings.StatusBaseline, "go list -m all: %s", short(before))
 	}
 	if out, err := goCmd(ctx, dir, "build", "-gcflags=-e", "./..."); err != nil {
-		errs, other := warnings.ParseBuild(out, dir)
+		errs, other := warnings.ParseBuild(out, dir, m.modcache)
 		if len(errs) > 0 || len(warnings.GoProblems(other)) > 0 {
 			return errResult(warnings.StatusBaseline, "go build: %s", short(out))
 		}
@@ -290,7 +296,7 @@ func (m *measurer) measureNow(ctx context.Context, c warnings.Case) warnings.Res
 		return r
 	}
 	out, buildErr := goCmd(ctx, dir, "build", "-gcflags=-e", "./...")
-	errs, other := warnings.ParseBuild(out, dir)
+	errs, other := warnings.ParseBuild(out, dir, m.modcache)
 	if buildErr != nil && len(errs) == 0 && len(warnings.GoProblems(other)) > 0 {
 		r := errResult(warnings.StatusUnresolved, "go build: %s", short(strings.Join(warnings.GoProblems(other), "\n")))
 		r.Selected = selected

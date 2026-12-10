@@ -67,6 +67,21 @@ func Markdown(w io.Writer, o *Output) error {
 	if len(missed) > 0 {
 		b.WriteString("\nError lines usage matching did not report:\n\n" + strings.Join(missed, "\n") + "\n")
 	}
+	var elsewhere []string
+	for _, r := range rows {
+		seen := map[string]bool{}
+		for _, e := range r.Errors {
+			k := fmt.Sprintf("%s:%d", e.File, e.Line)
+			if !e.Outside || seen[k] {
+				continue
+			}
+			seen[k] = true
+			elsewhere = append(elsewhere, fmt.Sprintf("- %s %s, %s..%s: `%s:%d:%d` %s", r.Consumer, r.Version, r.Module, r.To, e.File, e.Line, e.Col, oneLine(e.Msg)))
+		}
+	}
+	if len(elsewhere) > 0 {
+		b.WriteString("\nError lines in other modules of the build (usage of the consumer cannot see these):\n\n" + strings.Join(elsewhere, "\n") + "\n")
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }

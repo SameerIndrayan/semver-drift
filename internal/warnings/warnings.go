@@ -161,8 +161,9 @@ type BuildError struct {
 
 var errLine = regexp.MustCompile(`^(.+\.go):(\d+)(?::(\d+))?: (.*)$`)
 
-// ParseBuild splits go build output into positioned errors and the other lines that are not package headers
-func ParseBuild(out, root string) ([]BuildError, []string) {
+// ParseBuild splits go build output into positioned errors and the other lines that are not package headers,
+// root is the consumer dir go ran in and modcache the module cache, outside files are shown relative to it
+func ParseBuild(out, root, modcache string) ([]BuildError, []string) {
 	var errs []BuildError
 	var other []string
 	for _, line := range strings.Split(out, "\n") {
@@ -182,21 +183,32 @@ func ParseBuild(out, root string) ([]BuildError, []string) {
 		}
 		ln, _ := strconv.Atoi(m[2])
 		col, _ := strconv.Atoi(m[3])
-		e := BuildError{File: m[1], Line: ln, Col: col, Msg: m[4]}
-		if filepath.IsAbs(e.File) {
-			rel, err := filepath.Rel(root, e.File)
-			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				e.Outside = true // go prints the full path for files in the module cache
-			} else {
-				e.File = rel
-			}
+		e := BuildError{Line: ln, Col: col, Msg: m[4]}
+		abs := m[1]
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(root, abs) // go prints ./main.go, sub/x.go, or ../../gomod/... when that is shorter
 		}
-		if !e.Outside {
-			e.File = strings.TrimPrefix(filepath.ToSlash(e.File), "./") // go prints ./main.go for files in the working dir
+		if rel, ok := under(root, abs); ok {
+			e.File = rel
+		} else {
+			e.Outside = true
+			e.File = filepath.ToSlash(abs)
+			if rel, ok := under(modcache, abs); ok && modcache != "" {
+				e.File = rel // module@version/file.go, no local paths in the results
+			}
 		}
 		errs = append(errs, e)
 	}
 	return errs, other
+}
+
+// under gives path relative to dir as a slash path when path is inside dir
+func under(dir, path string) (string, bool) {
+	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(path))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
 }
 
 // GoProblems keeps the lines where the go command itself gave up (module graph, go.sum, go version), not its progress lines

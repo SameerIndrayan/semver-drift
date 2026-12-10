@@ -152,6 +152,7 @@ func TestCases(t *testing.T) {
 
 func TestParseBuild(t *testing.T) {
 	root := filepath.FromSlash("/w/app")
+	modcache := filepath.FromSlash("/m")
 	out := strings.Join([]string{
 		"go: downloading example.com/dep v1.1.0",
 		"# example.com/app",
@@ -164,15 +165,19 @@ func TestParseBuild(t *testing.T) {
 		"sub/x.go:9:2: too many errors",
 		filepath.FromSlash("/w/app/z.go") + ":1: syntax error", // no column
 		filepath.FromSlash("/m/example.com/other@v1.0.0/o.go") + ":7:10: undefined: dep.Gone",
+		"../../m/example.com/third@v1.2.0/t.go:4:1: undefined: dep.Gone", // go uses ../ when that is shorter than the full path
+		filepath.FromSlash("/elsewhere/x.go") + ":2:3: odd",
 		"",
 	}, "\n")
-	errs, other := ParseBuild(out, root)
+	errs, other := ParseBuild(out, root, modcache)
 	want := []BuildError{
 		{File: "main.go", Line: 15, Col: 24, Msg: "not enough arguments in call to meter.Parse"},
 		{File: "main.go", Line: 20, Col: 14, Msg: "r.Scale undefined (type meter.Reading has no field or method Scale)"},
 		{File: "sub/x.go", Line: 3, Col: 2, Msg: "undefined: dep.Gone"},
-		{File: "z.go", Line: 1, Msg: "syntax error"}, // a full path inside the root is made relative
-		{File: filepath.FromSlash("/m/example.com/other@v1.0.0/o.go"), Line: 7, Col: 10, Msg: "undefined: dep.Gone", Outside: true},
+		{File: "z.go", Line: 1, Msg: "syntax error"},                                                         // a full path inside the root is made relative
+		{File: "example.com/other@v1.0.0/o.go", Line: 7, Col: 10, Msg: "undefined: dep.Gone", Outside: true}, // relative to the module cache
+		{File: "example.com/third@v1.2.0/t.go", Line: 4, Col: 1, Msg: "undefined: dep.Gone", Outside: true},
+		{File: "/elsewhere/x.go", Line: 2, Col: 3, Msg: "odd", Outside: true}, // neither, full path kept
 	}
 	if !reflect.DeepEqual(errs, want) {
 		t.Errorf("errors\ngot  %+v\nwant %+v", errs, want)
@@ -308,12 +313,47 @@ func TestFixtureAgainstCompiler(t *testing.T) {
 	if err == nil {
 		t.Fatalf("build after the upgrade passed, want four errors:\n%s", out)
 	}
-	errs, _ := ParseBuild(string(out), cmd.Dir)
+	errs, _ := ParseBuild(string(out), cmd.Dir, "")
 	r := Score(rep, errs)
 	if r.Raw != 5 || r.Matched != 4 || r.HitLines != 4 {
 		t.Errorf("raw %d matched %d hit lines %d, want 5 4 4", r.Raw, r.Matched, r.HitLines) // max is the unused one
 	}
 	if r.ErrLines != 4 || r.Predicted != 4 || len(r.Missed) != 0 || r.Outside != 0 {
 		t.Errorf("error lines %d predicted %d missed %+v outside %d, want 4 4 none 0\n%s", r.ErrLines, r.Predicted, r.Missed, r.Outside, out)
+	}
+}
+
+func TestMarkdown(t *testing.T) {
+	rs := []Result{
+		{Case: Case{Consumer: "ex.com/c", Version: "v1.0.0", Bump: Bump{Module: "ex.com/d", To: "v1.1.0"}}, Selected: "v1.0.0", Step: "minor",
+			Status: StatusMeasured, Raw: 4, Matched: 1, HitLines: 1, ErrLines: 2, Predicted: 1, Outside: 1,
+			Missed: []BuildError{{File: "a.go", Line: 9, Col: 2, Msg: "undefined: d.X"}},
+			Errors: []BuildError{{File: "ex.com/e@v1.0.0/e.go", Line: 3, Col: 1, Msg: "bad | pipe", Outside: true}}},
+		{Case: Case{Consumer: "ex.com/c", Version: "v1.0.0", Bump: Bump{Module: "ex.com/q", To: "v0.2.0"}}, Status: StatusMeasured}, // nothing to say, no row
+		{Case: Case{Consumer: "ex.com/z", Version: "v0.1.0"}, Status: StatusBaseline},
+	}
+	o := &Output{Steps: 2, Go: "1.23.4", Summary: Tally(rs), Results: rs}
+	var b strings.Builder
+	if err := Markdown(&b, o); err != nil {
+		t.Fatal(err)
+	}
+	md := b.String()
+	for _, want := range []string{
+		"Upgrades: 3 from 2 consumer release steps (newest 2 per consumer, go 1.23.4); measured 2 in 1 consumers.",
+		"Not measured: baseline-fails 1.",
+		"| incompatible changes reported | 4 | 1 |",
+		"| upgrades with a warning | 1 | 1 |",
+		"Reduction in reported changes: 75.0% (1 - 1/4).",
+		"| of those, missed by usage matching | 0 |", // the broken upgrade was flagged
+		"| ex.com/c v1.0.0 | ex.com/d v1.0.0..v1.1.0 | minor | 4 | 1 | 1 | 2 | 1 | 1 |",
+		"- ex.com/c v1.0.0, ex.com/d..v1.1.0: `a.go:9:2` undefined: d.X",
+		"`ex.com/e@v1.0.0/e.go:3:1` bad \\| pipe", // pipes escaped for the table renderer
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("missing %q in\n%s", want, md)
+		}
+	}
+	if strings.Contains(md, "ex.com/q") {
+		t.Error("quiet upgrade got a row")
 	}
 }
