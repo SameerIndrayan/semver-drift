@@ -128,6 +128,7 @@ flowchart LR
     P[proxy.golang.org<br/>version lists, go.mod, zips]
     D[api.deps.dev v3<br/>publish times, licences]
     S[sum.golang.org<br/>signed go.sum records]
+    I[index.golang.org<br/>feed of new versions]
   end
   subgraph core[Go: one release pair]
     PX[proxy<br/>cache, retry, backoff]
@@ -151,11 +152,12 @@ flowchart LR
     WA[warnings<br/>raw vs matched, go build]
     EV[eval<br/>go get on pinned projects,<br/>precision and recall]
     BE[bench<br/>seeded pair draw, median and p90]
+    WT[watch<br/>index feed, new pairs of the sample]
   end
   subgraph out[Go: output and serving]
     RE[report<br/>text and JSON]
     SV[server<br/>loopback REST API]
-    CLI[cmd/semver-drift<br/>diff, history, usage, impact, serve]
+    CLI[cmd/semver-drift<br/>diff, history, usage, impact, serve, watch]
     CMD[cmd/study, cmd/agree,<br/>cmd/warnings, cmd/eval, cmd/bench]
   end
   subgraph tests[Go: offline tests]
@@ -185,6 +187,10 @@ flowchart LR
   CMD --> ST
   CMD --> BE
   BE -->|data/sample/releases.json| SA
+  I --> PX
+  WT --> PX & VE
+  WT -->|data/sample/releases.json| SA
+  CLI --> WT
   SV --> AN & HI & IM & ST
   SA -->|data/sample/releases.json| SV
   TP -.->|stands in for P in tests and cmd/bench| PX
@@ -210,6 +216,7 @@ flowchart LR
 | `internal/report` | Text and JSON output for one pair and for a module timeline |
 | `internal/study` | Every pair of every sample module with a job limit, verdict counts per step (v1+ patch, v1+ minor, v0), breaking share with Wilson interval and the bounds if unknowns went either way, unknown reasons |
 | `internal/bench` | Seeded draw of release pairs from `data/sample` for `cmd/bench`, median and nearest-rank p90 of the fetch, load, diff and total times, cold and cached |
+| `internal/watch` | Pages the index.golang.org feed from a timestamp (inclusive `since`, ties at a page edge skipped, a full page on one timestamp reported), keeps sampled paths and lists the release pairs the sample did not have, plus sample pairs a back port split |
 | `internal/agree` | Seeded draw of pairs to label, labels CSV, 2x2 table, agreement with Wilson interval, Cohen's kappa, disagreement list |
 | `internal/testproxy` | Serves fixture directories as a module proxy (and a checksum database) on `httptest`, so the download, extract, load and diff path runs offline in tests and in `cmd/bench` |
 | `internal/store` | One JSON file per pair, keyed `module@old..new`, case-escaped paths, atomic rename on write, corrupt or stale files rejected |
