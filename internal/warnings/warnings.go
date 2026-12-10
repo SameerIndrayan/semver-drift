@@ -199,6 +199,24 @@ func ParseBuild(out, root string) ([]BuildError, []string) {
 	return errs, other
 }
 
+// GoProblems keeps the lines where the go command itself gave up (module graph, go.sum, go version), not its progress lines
+func GoProblems(other []string) []string {
+	var out []string
+	for _, l := range other {
+		if !strings.HasPrefix(l, "go: ") {
+			continue // link errors like "function main is undeclared" have no position and are not about the upgrade
+		}
+		rest := strings.TrimPrefix(l, "go: ")
+		if strings.HasPrefix(rest, "downloading ") || strings.HasPrefix(rest, "finding ") ||
+			strings.HasPrefix(rest, "found ") || strings.HasPrefix(rest, "extracting ") ||
+			strings.HasPrefix(rest, "added ") || strings.HasPrefix(rest, "upgraded ") {
+			continue // progress
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
 // statuses of a case
 const (
 	StatusMeasured   = "measured"       // built before and after, diff known

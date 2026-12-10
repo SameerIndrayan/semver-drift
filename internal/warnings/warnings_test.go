@@ -182,6 +182,21 @@ func TestParseBuild(t *testing.T) {
 	}
 }
 
+func TestGoProblems(t *testing.T) {
+	other := []string{
+		"go: downloading example.com/dep v1.1.0",
+		"go: finding module for package example.com/dep/x",
+		"go: upgraded example.com/dep v1.0.0 => v1.1.0",
+		"runtime.main_main·f: function main is undeclared in the main package", // link error, no position
+		"go: example.com/dep@v1.1.0 requires go >= 1.24 (running go 1.23.4; GOTOOLCHAIN=local)",
+	}
+	got := GoProblems(other)
+	want := []string{"go: example.com/dep@v1.1.0 requires go >= 1.24 (running go 1.23.4; GOTOOLCHAIN=local)"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
 func hit(file string, line int, sym string) impact.Hit {
 	var h impact.Hit
 	h.File, h.Line = file, line
