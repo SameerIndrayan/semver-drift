@@ -45,8 +45,11 @@ Next stages, one pull request each, roughly in this order:
    alone, runs `go build` before and after, and counts raw diff warnings
    against usage-matched ones and the compiler errors matching misses
    (196 upgrades, 130 measured, 801 raw changes against 14 matched).
-10. Evaluation harness: apply real upgrades to pinned open-source consumer
-    projects, run `go build`, and compute precision and recall.
+10. Evaluation (done): `cmd/eval` applies 93 `go get` upgrades to 17
+    pinned open-source projects in temp copies, builds before and after,
+    and scores `impact` per upgrade (precision 5/11, recall 5/5) and per
+    line (1/80), with every wrong case in the README. Open follow-up:
+    report the import line when a used package is removed.
 11. Extension side panel with the per-release symbol list, and a
     pkg.go.dev screenshot taken with headless Chrome.
 12. Docs: architecture diagram refresh, "What I learned", "Next steps",

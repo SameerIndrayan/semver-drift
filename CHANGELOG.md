@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- New `cmd/eval` (`make eval`): applies each upgrade of the pinned
+  open-source projects in `data/eval/consumers.json` with `go get` in a
+  temp copy, runs `go build` before and after (no tests, cgo off), and
+  writes `data/results/eval.md` and `eval.json`: precision and recall of
+  `impact` per upgrade and per line, a raw diff baseline, and every wrong
+  case. Compiler errors count for a reported line in the same statement.
+
 - New `cmd/warnings` (`make warnings`): for real dependency upgrades of the
   sample modules (each bump their next release made, applied alone), runs
   `go build` before and after and writes `data/results/warnings.md` and

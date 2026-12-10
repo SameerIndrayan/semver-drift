@@ -283,12 +283,8 @@ changes and none hits (README, "Impact on this repository"): that is the
 over-warning a raw diff would give.
 
 The exit code is 1 when anything is hit, so a CI job can run `impact`
-before merging an upgrade. The evaluation will then apply real upgrades to
-pinned open-source projects, run the compiler, and compare:
-
-- *precision* = of the upgrades we flagged as breaking, the share that
-  really failed to compile;
-- *recall* = of the upgrades that really failed, the share we flagged.
+before merging an upgrade. Section 12 applies real upgrades to pinned
+open-source projects, runs the compiler, and measures precision and recall.
 
 What the two steps cannot see is listed in section 9.
 
@@ -465,3 +461,107 @@ dependency of the consumer, which matching cannot see.
   11 because a package needs cgo (runc's `nsenter`). 6 more had a diff that could not be made.
 - Few real breaks (4) means the missed-break count is a small sample,
   not a rate.
+
+## 12. Precision and recall against the compiler
+
+Section 11 used the sample modules as their own consumers. This section
+asks the question a user of `impact` has: on someone else's project, when
+`impact` says "this upgrade breaks you", is it right, and when it is
+silent, is it safe? The compiler is the ground truth.
+
+**The projects.** 17 well-known open-source Go projects (helm, caddy,
+controller-runtime, node_exporter and others, list in
+`data/eval/consumers.json`). Each is *pinned*: fixed at its newest release
+published before 2024-07-01, so the run can be repeated and there are about
+two years of newer dependency releases to upgrade to. They were picked by
+hand from projects whose release `go.mod` the local Go 1.23.4 can build and
+that do not point `replace` directives at directories outside the module.
+So this is a convenience sample, not a random one.
+
+**The upgrades.** For each project, every direct requirement that is one of
+the sample modules (section 7) and has a newer release. The target is the
+newest release whose own `go.mod` Go 1.23.4 accepts; `go get` tries up to 6
+of them, newest first, and the first it accepts is used. That gave 93
+upgrades.
+
+**What is done for each upgrade.**
+
+1. Download the project release through the proxy (checksum-verified like
+   every other download) and copy it to a temp directory.
+2. `go build ./...` once per project before any upgrade, with cgo off, no
+   tests, no `go generate`, linux/amd64. Then `usage` on that copy.
+3. For each upgrade, a fresh copy and `go get dep@version`. Unlike section
+   11, `go get` also moves other modules when the new release needs them,
+   which is what a user's upgrade really does.
+4. Compare `go list -m all` before and after. For every module that moved
+   and that the project's own code references, diff the old and new
+   version and run `impact`. The prediction is the union of their lines.
+5. `go build -gcflags=-e ./...` again with module lookup turned off
+   (`GOPROXY=off`, after `go mod download`), so an import of a package that
+   no longer exists is an error at the import line instead of a search for
+   a newer module.
+
+**Matching a line to an error.** The compiler does not always point at the
+line `impact` names. In caddy, `impact` names the line with
+`interpreter.NewCall(`, the start of a call over several lines, and the
+compiler complains about the argument two lines below. So a compiler error
+counts for a reported line when it sits in the same *statement*: the tool
+parses the file and takes the innermost statement that covers the reported
+line, cut at the opening brace for `if`, `for` and `switch` so a header
+does not take in its whole block. `TestFixtureAgainstCompiler` in
+`internal/eval` splits the fixture's `meter.Parse` call over three lines,
+runs the real compiler, and checks that the error (on the argument line)
+is matched by this rule and missed by an exact-line rule.
+
+**The confusion tables.** Two levels.
+
+- *Per upgrade.* Prediction: `impact` reports at least one line. Truth:
+  `go build` fails after the upgrade. Each upgrade lands in one of four
+  cells: true positive (warned, fails), false positive (warned, builds),
+  false negative (silent, fails), true negative (silent, builds). The same
+  table is made for a raw diff, which warns whenever a moved module the
+  project uses has any incompatible change.
+- *Per line.* True positive: a reported line with an error in its
+  statement. False positive: a reported line that compiles. False negative:
+  an error line in the project's own code with no reported line around it.
+  There is no "true negative" (every line nobody reported that compiles),
+  so only precision and recall make sense here.
+
+precision = TP / (TP + FP), "when it warns, how often is it right";
+recall = TP / (TP + FN), "of the real breaks, how many did it warn about".
+Each comes with a 95% Wilson interval (section 7), which matters here
+because the counts are small.
+
+One more rule: when an import cannot be resolved, `go build` stops before
+type-checking any package. Then the other reported lines were never
+compiled, and counting them as false positives would be wrong. Such
+builds (4 here) still count per upgrade (the build failed) but are left
+out of the line table and listed on their own.
+
+**Worked example (from `TestTally`).** Six measured upgrades: warned and
+own code fails; warned and builds; silent and own code fails; silent and
+fails only in another module; silent and builds twice. Per upgrade: TP 1,
+FP 1, FN 2, TN 2, so precision 1/2 and recall 1/3.
+
+**Result** (README, "Precision and recall against the compiler"): 88 of
+93 upgrades measured, 5 broke the build and `impact` warned for all 5
+(recall 5/5, interval 56.6%-100%), and it warned for 6 that still built
+(precision 5/11). A raw diff also catches all 5 but warns for 43
+(precision 5/43). Per line, 1 of 80 reported lines broke. Most false lines
+are one constant (`protoimpl.MaxVersion`) named in every generated
+protobuf file.
+
+**Limits of this check.**
+
+- 5 real breaks is a small number. The recall interval runs from 56.6% to
+  100%: a true recall of 60% would not be surprising with this data.
+- A removed package breaks the `import` line, and `impact` reports the
+  lines that use the package instead. Those 4 builds are scored per
+  upgrade only.
+- When a dependency package fails to compile, the go command does not
+  compile the project packages that import it.
+- 5 upgrades could not be measured because a release of OpenTelemetry or
+  go-systemd does not type-check on its own here (section 4: unknown, never
+  counted as compatible).
+- Only non-test code on linux/amd64 is built, the same configuration
+  `usage` loads.
