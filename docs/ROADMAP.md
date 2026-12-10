@@ -51,7 +51,8 @@ Next stages, one pull request each, roughly in this order:
     line (1/80), with every wrong case in the README. Open follow-up:
     report the import line when a used package is removed.
 11. Extension side panel (done) with the per-release symbol list grouped
-    by package, opened from the toolbar next to pkg.go.dev. Open: a
-    pkg.go.dev screenshot with the extension loaded.
+    by package, opened from the toolbar next to pkg.go.dev. The README
+    shows it on zap's pkg.go.dev page, and a GIF of `impact` next to
+    `go build` on cobra, both made by `scripts/readme_images.sh`.
 12. Docs: architecture diagram refresh, "What I learned", "Next steps",
     CHANGELOG.md, CI badge, and a v1.0.0 release.

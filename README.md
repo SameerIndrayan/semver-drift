@@ -19,6 +19,31 @@ next to a pkg.go.dev page and shows the module's release timeline and, for
 the picked release, the removed and changed symbols per package. Remaining stages
 are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+![pkg.go.dev page for zap v1.15.0 zapcore with the semver-drift side panel open](docs/img/panel-zap.png)
+
+The extension's side panel next to `pkg.go.dev/go.uber.org/zap@v1.15.0/zapcore`,
+taken on 2026-12-10 in headless Chrome 158 with the unpacked extension loaded
+and `semver-drift serve -cache .cache` running on the study's store. The
+panel picked v1.15.0 from the URL: 36 releases, 2 breaking, 15 compatible,
+18 not analysed, and for v1.14.1 -> v1.15.0 (minor step) 11 incompatible
+changes, ten of them `zapcore.FieldType` constants whose values moved up by
+one.
+
+![semver-drift impact on cobra v1.9.1 next to go build after the real upgrade](docs/img/impact-cobra.gif)
+
+`semver-drift impact` on a copy of spf13/cobra v1.9.1 for the pflag
+v1.0.6 -> v1.0.8 patch upgrade, then the real `go get` and `go build`,
+recorded on 2026-12-10 (Go 1.23.4, linux/amd64 build, cgo off). `impact`
+names the same three positions the compiler rejects: `command.go:42:30`,
+`command.go:1875:12` and `command.go:1875:40` (pflag removed
+`ParseErrorsWhitelist`). It is the cobra case from the warning measurement
+below.
+
+Both images are made by `scripts/readme_images.sh` (`make readme-images`)
+from real runs; every line of output in the GIF is what the command printed,
+only the typing is animated. How: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md),
+section 15.
+
 ## Problem
 
 Go developers upgrade dependencies trusting that minor and patch releases do
@@ -165,6 +190,7 @@ flowchart LR
 | `internal/store` | One JSON file per pair, keyed `module@old..new`, case-escaped paths, atomic rename on write, corrupt or stale files rejected |
 | `internal/server` | `GET /api/v1/health`, `/history`, `/history/stored`, `/diff`, `/impact`, `/openapi.yaml`; loopback only, Host and Origin checks, impact only inside `-projects` dirs; contract tests validate every response against `openapi.yaml` |
 | `extension/` | Manifest V3 side panel, no framework: follows the active pkg.go.dev tab, picks a release, groups its removed and changed symbols by package; logic tested with `node:test` on saved API responses |
+| `scripts/readme_images.sh`, `scripts/capture/` | The two images at the top: loads the unpacked extension into headless Chrome over the DevTools protocol, opens the real side panel, and records `impact` and `go build` on cobra into a GIF; frame planning tested with `node:test` |
 
 ## Results
 
@@ -394,7 +420,8 @@ Run on 2026-12-10 against the store the study left in `.cache/reports`
 ### The side panel on real data
 
 The panel page was loaded in headless Chrome on 2026-12-10 against
-`serve -cache .cache` (the same store), with the tab URL stubbed:
+`serve -cache .cache` (the same store), with the tab URL stubbed (the
+screenshot at the top is the real side panel, loaded with the extension):
 
 - `pkg.go.dev/go.uber.org/zap@v1.15.0/zapcore` picked v1.15.0 from the URL
   and showed "36 releases: 2 breaking, 15 compatible, 0 unknown, 18 not
@@ -646,6 +673,11 @@ curl -G http://127.0.0.1:7070/api/v1/impact --data-urlencode dir=$HOME/src/mypro
 # tests
 go test ./...
 (cd extension && npm test)
+node --test scripts/capture/frames.test.mjs
+
+# the two images at the top of this readme, from real runs (needs Google
+# Chrome, ffmpeg, Node 22+ and the study store in .cache; port 7070 free)
+make readme-images
 
 # measurements
 go run ./cmd/bench          # offline fixture
