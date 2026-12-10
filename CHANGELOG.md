@@ -123,6 +123,9 @@ on 2026-12-07 to the `watch` command.
 
 ### Changed
 
+- The README starts with the GitHub Actions status badge of `ci.yml`
+  and points at this changelog.
+
 - `semver-drift version` prints `semver-drift v0.1.0` instead of
   `semver-drift dev`; a test keeps it equal to the newest version heading
   here.

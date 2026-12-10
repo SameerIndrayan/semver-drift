@@ -59,3 +59,24 @@ func TestVersionCommand(t *testing.T) {
 		t.Errorf("got %q", out.String())
 	}
 }
+
+func TestReadmeCIBadge(t *testing.T) {
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	badge := "[![CI](https://github.com/SameerIndrayan/semver-drift/actions/workflows/ci.yml/badge.svg)](https://github.com/SameerIndrayan/semver-drift/actions/workflows/ci.yml)"
+	head := strings.SplitN(string(readme), "\n## ", 2)[0] // badge belongs above the first section
+	if !strings.Contains(head, badge) {
+		t.Error("readme top has no ci badge for ci.yml")
+	}
+	ci, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err) // the badge would point at nothing
+	}
+	for _, ev := range []string{"\n  push:", "\n  pull_request:"} { // workflow runs on both events
+		if !strings.Contains(string(ci), ev) {
+			t.Errorf("ci.yml does not run on%s", strings.TrimSuffix(ev, ":"))
+		}
+	}
+}

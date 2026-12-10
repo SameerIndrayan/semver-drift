@@ -1,10 +1,14 @@
 # semver-drift
 
+[![CI](https://github.com/SameerIndrayan/semver-drift/actions/workflows/ci.yml/badge.svg)](https://github.com/SameerIndrayan/semver-drift/actions/workflows/ci.yml)
+
 A Go command-line tool, a local HTTP API and a browser extension that measure
 incompatible API changes between releases of Go modules.
 
-Status: foundation (v0.1, unreleased). The download, extraction, type-check
-and diff path works end to end on real modules, for one pair (`diff`) or
+Status: v0.1.0. [CHANGELOG.md](CHANGELOG.md) lists what each version
+changed, and the badge above shows the last GitHub Actions run of
+`ci.yml` on main. The download, extraction, type-check and diff path
+works end to end on real modules, for one pair (`diff`) or
 for every release of one module (`history`) or the whole sample (`study`),
 and the verdicts are checked against 40 hand-labelled pairs (`agree`).
 `usage` lists every dependency symbol a project references, with file and
