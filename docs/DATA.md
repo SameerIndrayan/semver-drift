@@ -51,6 +51,14 @@ go run ./cmd/fetchdata -out data/sample
 
 The fetch takes a few minutes; responses are cached under `.cache/dl`.
 
+### Warning measurement (`data/results/warnings.*`)
+
+Derived from the sample by `cmd/warnings`: consumer `go.mod` files of
+consecutive releases (from the proxy), compiler error lines and the
+symbols changed. No consumer or dependency source is committed; error
+messages quote at most one line of code each, and file paths are made
+relative to the module or the module cache.
+
 ## Real fixtures
 
 - `internal/versions/testdata/proxy/` - unchanged proxy version lists and

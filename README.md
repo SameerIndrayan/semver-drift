@@ -9,8 +9,9 @@ for every release of one module (`history`) or the whole sample (`study`),
 and the verdicts are checked against 40 hand-labelled pairs (`agree`).
 `usage` lists every dependency symbol a project references, with file and
 line, and `impact` matches that list against the diff of a proposed
-upgrade. The compile-based evaluation is planned in
-[docs/ROADMAP.md](docs/ROADMAP.md).
+upgrade. `cmd/warnings` measures, on 196 real upgrades, how many raw diff
+warnings that removes and which compiler errors it misses. The fuller
+compile-based evaluation is planned in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Problem
 
@@ -76,6 +77,11 @@ semver-drift is built to answer two questions:
   a removed or changed type `T`, when its whole package was removed, or
   when it names an interface that gained a method. Exit 1 if anything is
   hit, so it can gate an upgrade in CI.
+- `cmd/warnings` measures that narrowing on real upgrades: the sample
+  modules at real releases, each dependency bump their next release made,
+  `go build` before and after, compiler error lines against `impact`'s
+  lines. It reports raw vs matched warnings and the breaks matching
+  misses (Results below).
 - Details a data science student can follow: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 
 ## Architecture
@@ -136,6 +142,7 @@ flowchart LR
 | `internal/surface` | Loads the importable packages of a release (skips `internal/`, `vendor/`, `main`) |
 | `internal/usage` | Every dependency symbol a module references, with file:line:col; promoted fields and methods, method values, generic instances and aliases resolved to the defining symbol |
 | `internal/impact` | Intersects usage with the incompatible changes of an upgrade (same symbol, member of a changed type, removed package, interface that gained a method); required version and replace from `go.mod` |
+| `internal/warnings` | Real upgrades from consecutive consumer `go.mod` files, `go build` error parsing, scoring `impact` lines against compiler lines, the raw vs matched tally |
 | `internal/drift` | Runs apidiff, classifies each change, decides compatible / breaking / unknown |
 | `internal/versions` | Semver ordering, pre-release and pseudo-version filtering, retractions, step labels |
 | `internal/sample` | The selection rule and per-module release history |
@@ -342,6 +349,86 @@ not used here: meter.Max
 BREAKS: the upgrade changes symbols you use
 ```
 
+### Warning reduction on real upgrades
+
+Produced on 2026-12-10 (same machine, Go 1.23.4) by
+
+```
+GOMODCACHE=$PWD/.cache/gomod GOCACHE=$PWD/.cache/gobuild \
+  go run ./cmd/warnings -cache .cache -jobs 8 -fresh
+```
+
+(`make warnings` is the same without `-fresh`; the run took 2 min 46 s
+with a warm module cache). Full output, every case and every error line:
+[data/results/warnings.md](data/results/warnings.md) and `warnings.json`.
+
+The consumers are the sample modules pinned at real releases, and the
+upgrades are the ones their maintainers made: every direct requirement
+that release `vN+1` raised over `vN`, applied alone to the code of `vN`,
+for the 2 newest such release steps per consumer. Each case is built with
+`go build` before and after the upgrade (linux/amd64, cgo off), and the
+compiler's error lines are compared with the lines `impact` reports.
+Method: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md), section 11.
+
+196 upgrades from 80 release steps of 42 consumers; 130 measured in 35
+consumers (60 did not build before the upgrade, mostly `replace`
+directives pointing at sibling modules that are not in the module zip; 6
+diffs could not be made).
+
+| warnings over 130 measured upgrades | raw diff | usage matched |
+|---|---:|---:|
+| incompatible changes reported | 801 | 14 |
+| upgrades with at least one warning | 53 | 9 |
+
+Usage matching removes 98.3% of the reported changes (1 - 14/801) and
+44 of the 53 warned upgrades.
+
+| real breaks (go build after the upgrade) | count |
+|---|---:|
+| upgrades whose build failed | 4 |
+| failed in the consumer's own code | 2 |
+| of those, warned by usage matching | 2 |
+| failed only inside another dependency | 2 |
+| of those, warned by usage matching | 0 |
+| error lines in the consumers' own code | 3 |
+| of those, on a line `impact` reported | 3 |
+| upgrades warned by usage matching that still compiled | 7 |
+
+Missed breaks: 0 in the consumers' own code, 2 upgrades that broke inside
+another module. Checked by hand:
+
+- spf13/cobra v1.9.1 with spf13/pflag v1.0.6 -> v1.0.8: pflag removed
+  `ParseErrorsWhitelist`; `impact` reported `command.go:42` and
+  `command.go:1875`, exactly the two lines the compiler rejected.
+- golang/protobuf v1.5.3 with google.golang.org/protobuf v1.26.0 ->
+  v1.33.0: the removed `descriptorpb.Default_FileOptions_PhpGenericServices`
+  breaks `protoc-gen-go/descriptor/descriptor.pb.go:106`, reported. The
+  second reported line (`proto/wire.go:67`, `UnmarshalState` whose
+  argument struct changed) still compiles.
+- Missed: container-storage-interface/spec v1.9.0 with the same
+  protobuf upgrade fails inside its dependency golang/protobuf v1.5.3
+  (the line above), not in its own code. Missed: Microsoft/hcsshim
+  v0.14.1 with opencontainers/runtime-spec v1.2.1 -> v1.3.0 fails in
+  containerd/cgroups/v3 v3.0.5 (`Pids.Limit` became `*int64`). The real
+  releases avoided both: hcsshim v0.15.0 raised cgroups/v3 to v3.1.3 in
+  the same release, csi spec v1.10.0 no longer requires golang/protobuf
+  directly (`// indirect` in its go.mod), and golang/protobuf v1.5.4 itself
+  moved to protobuf v1.33.0. One bump at a time does not do that, and
+  matching only the consumer's own references cannot see these.
+- The 7 warned upgrades that compiled are the over-warnings known from
+  the hand labels: protobuf's `protoimpl.MaxVersion` constant changing
+  value (named by every generated `.pb.go` file, 5 upgrades), and a
+  method added to an interface the consumer only calls
+  (`protoreflect.EnumDescriptor.IsClosed`, dbus `BusObject.StoreProperty`,
+  opencontainers/cgroups `Manager.AddPid`). Over all measured cases
+  `impact` reported 44 lines, 3 of which really broke.
+
+Only 4 real breaks occurred, so the missed count is a small sample and
+says little about a rate. The x/sys and grpc rows show where most of the
+raw diff noise comes from: 235 incompatible changes for one x/net
+upgrade in prometheus/common, 133 for one grpc upgrade in etcd's api
+module, none used.
+
 ## How to run
 
 Requirements: Go 1.23 or later, Node 20 or later (only for the extension
@@ -394,6 +481,12 @@ go test ./...
 # measurements
 go run ./cmd/bench          # offline fixture
 go run ./cmd/bench -real    # real modules
+
+# raw diff warnings against usage matched ones on real upgrades of the
+# sample modules, each checked with go build (needs network; -steps,
+# -jobs, -limit; finished cases are kept so a rerun resumes, -fresh
+# measures again)
+make warnings
 
 # agreement of the study verdicts with data/labels.csv (offline);
 # -draw prints the seeded pairs to label
@@ -460,6 +553,15 @@ to load its diff.
 - On the hand-labelled pairs, apidiff's "breaking" meant "callers break"
   in only 8 of 20 cases (above). Constant value changes and interface
   methods users cannot implement are the main over-warnings.
+
+- The warning measurement applies one dependency bump at a time, while
+  real releases often move several together, so a break inside another
+  dependency can appear that the real release never had (2 of the 4
+  failed builds). It builds only linux/amd64 without cgo and without
+  tests, skips consumers whose `go.mod` replaces modules with directories
+  of their repository, and when a dependency package fails to compile,
+  the consumer packages that import it are not compiled, so their errors
+  are not counted.
 
 ## Licence
 

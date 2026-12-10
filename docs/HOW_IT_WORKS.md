@@ -377,3 +377,91 @@ counts any existing caller, even of a package almost nobody imports
 Only the host build is compared, so for the Linux-only
 `opencontainers/selinux` the tool saw the stub and the label comes from
 reading `selinux_linux.go`.
+
+## 11. How many warnings does usage matching remove, and what does it miss?
+
+Section 8 says a raw diff over-warns. This section puts a number on it,
+and checks the matching against the compiler instead of against my own
+reading.
+
+**Which projects and which upgrades.** The "consumers" are the modules of
+the sample (section 7), each pinned at a real release. A consumer's own
+history gives real upgrades: when release `vN+1` requires a newer version
+of a dependency than `vN` did, its maintainers made that upgrade. So for
+every consumer, newest release first, `cmd/warnings` compares the `go.mod`
+of each release with the one before and keeps every direct requirement
+that moved to a higher tagged release. Each such bump is one *case*: take
+the code of `vN` and move only that one dependency to the version `vN+1`
+chose. At most 2 release steps per consumer are used (the newest ones that
+upgrade something), so one big project cannot fill the table. Steps whose
+`go.mod` needs a newer Go than the one here (1.23.4), and bumps to
+dependency releases that do, are skipped, because the build could not
+even start. That gave 196 cases from 80 release steps of 42 consumers.
+
+**What is done for each case.**
+
+1. Download the consumer release through the proxy (checked against the
+   checksum database like every other download) and copy it to a work
+   directory.
+2. Ask the go command which version of the dependency the build list
+   really selects (another requirement can already pull it higher than
+   the `go.mod` line says). The diff starts from that version.
+3. `go build ./...` before the upgrade. If this fails, the case is
+   *baseline-fails* and is left out: a project that does not build here
+   cannot tell us anything about the upgrade.
+4. `usage` on the consumer, the diff of the dependency, `impact` on both
+   (sections 8 and 2).
+5. `go mod edit -require=dep@new`, then `go build -gcflags=-e ./...`
+   again (`-e` asks the compiler for every error, not the first ten).
+6. Compare: a compiler error on a line `impact` reported is *predicted*;
+   an error on any other line of the consumer is *missed*; an error in a
+   file of another module is counted on its own, because looking at the
+   consumer's code can never point at it.
+
+Everything is built with `CGO_ENABLED=0`, `GOTOOLCHAIN=local` and
+`GOOS=linux` (Kubernetes runs on Linux, and on macOS several of these
+projects do not even compile). The diffs of this command use the same
+platform, so they are kept in their own report store.
+
+**The two numbers.**
+
+- *Reduction* = 1 - (changes some reference hits) / (incompatible changes
+  in the diffs), summed over measured cases. A raw diff warns about every
+  incompatible change; matching warns only about the hit ones.
+- *Missed breaks* = upgrades whose build failed but where `impact`
+  reported nothing, and compiler error lines that `impact` did not report.
+
+**Worked example (from the fixture test).** The impact fixture's diff has
+5 incompatible changes and 4 of them hit the app, so reduction there is
+1 - 4/5 = 20%. The compiler after the upgrade fails on 4 lines (15, 20,
+23, 24 of `main.go`), all of which `impact` reported, so 4 predicted and
+0 missed. `TestFixtureAgainstCompiler` runs that real `go build` and
+checks exactly these numbers.
+
+**Result** (README, "Warning reduction on real upgrades"): over 130
+measured upgrades the raw diffs list 801 incompatible changes and only 14
+of them touch code the consumers use (98.3% fewer). 4 upgrades really
+broke the build. In the two where the consumer's own code broke, all 3
+broken lines were reported. The other two broke inside *another*
+dependency of the consumer, which matching cannot see.
+
+**Limits of this check.**
+
+- A case changes one dependency while the real release often changed
+  several together. Both "broke inside another module" cases are of this
+  kind: hcsshim v0.15.0 raised `containerd/cgroups/v3` in the same
+  release as `runtime-spec`, and protobuf v1.33.0 broke `golang/protobuf
+  v1.5.3`, which `golang/protobuf v1.5.4` fixed by moving to protobuf
+  v1.33.0.
+- When a dependency package stops compiling, the go command does not
+  compile the consumer packages that import it, so errors those packages
+  would have had are not seen.
+- Only non-test code on linux/amd64 is built, matching `usage` without
+  `-tests`.
+- 60 of 196 cases could not be measured: 49 because the consumer's
+  `go.mod` replaces a module with another directory of its repository
+  that holds a separate module, so the module zip does not contain it
+  (OpenTelemetry and etcd siblings, a vendored selinux copy in runc), and
+  11 because a package needs cgo (runc's `nsenter`). 6 more had a diff that could not be made.
+- Few real breaks (4) means the missed-break count is a small sample,
+  not a rate.

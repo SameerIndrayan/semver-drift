@@ -40,8 +40,11 @@ Next stages, one pull request each, roughly in this order:
    changes (same symbol, member of a changed type, removed package,
    interface that gained a method); text, JSON, exit 1 on a hit; checked
    on a fixture against the real `go build` errors.
-9. Warning reduction: usage-matched warnings versus raw diff on real
-   projects, with missed breaks counted.
+9. Warning reduction (done): `cmd/warnings` takes the dependency bumps the
+   sample modules made between their newest releases, applies each one
+   alone, runs `go build` before and after, and counts raw diff warnings
+   against usage-matched ones and the compiler errors matching misses
+   (196 upgrades, 130 measured, 801 raw changes against 14 matched).
 10. Evaluation harness: apply real upgrades to pinned open-source consumer
     projects, run `go build`, and compute precision and recall.
 11. Extension side panel with the per-release symbol list, and a
