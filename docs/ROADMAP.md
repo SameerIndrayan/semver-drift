@@ -50,7 +50,8 @@ Next stages, one pull request each, roughly in this order:
     and scores `impact` per upgrade (precision 5/11, recall 5/5) and per
     line (1/80), with every wrong case in the README. Open follow-up:
     report the import line when a used package is removed.
-11. Extension side panel with the per-release symbol list, and a
-    pkg.go.dev screenshot taken with headless Chrome.
+11. Extension side panel (done) with the per-release symbol list grouped
+    by package, opened from the toolbar next to pkg.go.dev. Open: a
+    pkg.go.dev screenshot with the extension loaded.
 12. Docs: architecture diagram refresh, "What I learned", "Next steps",
     CHANGELOG.md, CI badge, and a v1.0.0 release.

@@ -622,3 +622,66 @@ pair counts worked out by hand) and by the measurements in the README. The
 validator understands only the parts of OpenAPI the file uses (`type`,
 `required`, `properties`, `additionalProperties`, `items`, `enum`,
 `nullable`, `format: date-time`).
+
+## 14. The side panel: which release, which symbols
+
+The extension is a page that Chrome shows in its side panel, next to the
+pkg.go.dev tab. It reads the tab's address, asks the local server, and
+draws the answer. Everything that decides what to show lives in
+`extension/src/logic.js`, which has no browser code in it, so `node:test`
+can run it on saved real responses.
+
+**Which module.** A pkg.go.dev address names a package, not a module:
+`/go.uber.org/zap@v1.15.0/zapcore` is package `zapcore` of module
+`go.uber.org/zap`. The panel tries every prefix of the path, longest
+first, and keeps the first one the server knows (section 13's `/history`
+answers 404 for the others). The `@v1.15.0` part is kept aside as the
+page version.
+
+**Which release.** A release is shown as the pair that ends at it, so
+v1.15.0 means "v1.14.1 -> v1.15.0". The first release has no pair and
+cannot be picked. The panel starts on, in this order:
+
+1. the page version, if a pair ends at it (even one not analysed yet,
+   because the reader asked for that version);
+2. else the newest breaking release, the one most worth looking at;
+3. else the newest analysed release;
+4. else nothing, and the panel says no pair is analysed yet.
+
+For zap that gives v1.15.0 on the page above and v1.16.0 on the page
+without a version (the two breaking releases are v1.15.0 and v1.16.0, and
+everything after is compatible). For runc, which is in the sample but has
+none of its 58 pairs analysed, it gives nothing.
+
+**Grouping the symbols.** The diff of a pair is a flat list of changes,
+each with a package, a symbol, a kind and whether it is incompatible. The
+panel puts them in buckets by package and, inside each package, splits
+them into removed (`removed`), changed (`signature-changed`,
+`type-changed`, `other`) and added. Added symbols cannot break anyone, so
+they are only counted, and a package with nothing but additions is left
+out of the list. Packages and symbols are sorted as plain strings, so
+`Uint8Type` comes after `Uint64Type`. A change with an empty symbol is a
+whole package and is shown as "(whole package)".
+
+Checked by hand on zap v1.14.1 -> v1.15.0: the file has 20 changes. The
+root package has 1 changed (`SamplingConfig`, no longer comparable) and 2
+added; `zapcore` has 10 changed and 7 added. The 10 are `FieldType`
+constants: v1.15.0 inserted `TimeFullType` at position 17 of the
+`iota` list, so every constant after it moved up by one (`Uint64Type` 17
+to 18, up to `SkipType` 26 to 27). That is 11 incompatible changes, the
+same number the history response gives for the pair, which the test
+checks.
+
+**When there is nothing to show.** Three cases are told apart, each from a
+saved response: the server is not running (the request fails before any
+answer, the panel says how to start it), the module is not in the sample
+(every prefix got 404), and the module is in the sample with no pair
+analysed (the timeline is drawn with empty dots and the panel names the
+`history` command that fills them in). An answer that comes back after the
+reader switched tabs or picked another release is dropped, so the panel
+never shows one module's symbols under another's name.
+
+**What it does not do.** It shows `/history`, which covers consecutive
+pairs of sampled modules only; a module outside the sample with stored
+pairs (`/history/stored`) gets the "not in the sample" message. It does
+not show `impact`, which needs a project folder on disk.

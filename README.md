@@ -14,7 +14,9 @@ warnings that removes and which compiler errors it misses. `cmd/eval`
 applies 93 `go get` upgrades to 17 pinned open-source projects and gives
 the precision and recall of `impact` against `go build`. The local API
 serves stored histories and `impact` too, and contract tests hold its
-responses to `openapi.yaml`. Remaining stages
+responses to `openapi.yaml`. The extension opens in the browser side panel
+next to a pkg.go.dev page and shows the module's release timeline and, for
+the picked release, the removed and changed symbols per package. Remaining stages
 are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Problem
@@ -119,8 +121,8 @@ flowchart LR
     CLI[cmd/semver-drift<br/>diff, history, usage, impact, serve]
   end
   subgraph js[JavaScript: extension]
-    BG[background.js<br/>fetches the API]
-    CS[content.js + logic.js<br/>timeline panel on pkg.go.dev]
+    BG[background.js<br/>toolbar button opens the panel]
+    SP[sidepanel.js + logic.js<br/>side panel: timeline, symbols per package]
   end
   P --> PX
   D --> PX
@@ -139,8 +141,8 @@ flowchart LR
   HI --> SA
   CLI --> SV --> AN
   SA -->|data/sample/releases.json| SV
-  BG -->|GET /api/v1/history, /history/stored, /diff, /impact| SV
-  CS <--> BG
+  SP -->|GET /api/v1/history, /diff| SV
+  BG --> SP
 ```
 
 | Package | Responsibility |
@@ -162,7 +164,7 @@ flowchart LR
 | `internal/agree` | Seeded draw of pairs to label, labels CSV, 2x2 table, agreement with Wilson interval, Cohen's kappa, disagreement list |
 | `internal/store` | One JSON file per pair, keyed `module@old..new`, case-escaped paths, atomic rename on write, corrupt or stale files rejected |
 | `internal/server` | `GET /api/v1/health`, `/history`, `/history/stored`, `/diff`, `/impact`, `/openapi.yaml`; loopback only, Host and Origin checks, impact only inside `-projects` dirs; contract tests validate every response against `openapi.yaml` |
-| `extension/` | Manifest V3 extension, no framework; logic tested with `node:test` |
+| `extension/` | Manifest V3 side panel, no framework: follows the active pkg.go.dev tab, picks a release, groups its removed and changed symbols by package; logic tested with `node:test` on saved API responses |
 
 ## Results
 
@@ -388,6 +390,28 @@ Run on 2026-12-10 against the store the study left in `.cache/reports`
   `semver-drift impact -json golang.org/x/tools@v0.36.0 .`.
 - The same request with `dir=/tmp` got 403 `project_not_allowed`, and a
   request with `Origin: https://evil.example` got 403 `origin_not_allowed`.
+
+### The side panel on real data
+
+The panel page was loaded in headless Chrome on 2026-12-10 against
+`serve -cache .cache` (the same store), with the tab URL stubbed:
+
+- `pkg.go.dev/go.uber.org/zap@v1.15.0/zapcore` picked v1.15.0 from the URL
+  and showed "36 releases: 2 breaking, 15 compatible, 0 unknown, 18 not
+  analysed; 2 break a semver promise." For v1.14.1 -> v1.15.0 (minor) it
+  listed 11 changed symbols, all incompatible, and 9 added: in the root
+  package `SamplingConfig` (no longer comparable), in `zapcore` ten
+  `FieldType` constants whose values moved up by one (`ErrorType` 25 to
+  26 and so on), because a new constant was inserted before them.
+- `pkg.go.dev/github.com/opencontainers/runc` is in the sample but none of
+  its 58 release pairs was analysed; the panel draws the 59 releases and
+  says which `history` command fills them in.
+- `pkg.go.dev/example.com/none` said the module is not in the sample.
+- With no server running, every page said how to start it.
+
+These responses are saved under `extension/test/fixtures/` and the
+`node:test` suite checks the grouping and the selection on them; the Go
+contract test validates the same files against `openapi.yaml`.
 
 ### Warning reduction on real upgrades
 
@@ -646,10 +670,15 @@ go run ./cmd/agree
 go run ./cmd/fetchdata -out data/sample
 ```
 
-The extension: open `chrome://extensions`, enable developer mode, "Load
-unpacked" and pick `extension/`. With `semver-drift serve` running, module
-pages on pkg.go.dev get a panel with the release timeline; click a release
-to load its diff.
+The extension (Chrome 116 or later): open `chrome://extensions`, enable
+developer mode, "Load unpacked" and pick `extension/`. With
+`semver-drift serve` running, open a module page on pkg.go.dev and click
+the semver-drift toolbar button. The side panel shows the release
+timeline and the removed and changed symbols of one release, grouped by
+package. It starts on the version in the page URL (`.../zap@v1.15.0`),
+else the newest breaking release, else the newest analysed one. Click a
+dot or use the release list to pick another; a pair that is not analysed
+yet is analysed by the server when picked (both zips are downloaded).
 
 ## Limitations
 

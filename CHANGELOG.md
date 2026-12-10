@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- The extension moved from a box inside the pkg.go.dev page to the Chrome
+  side panel (toolbar button, Chrome 116 or later). It follows the active
+  tab, starts on the version in the page URL or the newest breaking
+  release, and lists the removed and changed symbols of the picked release
+  grouped by package, with the added ones counted. It says when the
+  server is not running, when the module is not in the sample and when no
+  pair of a sampled module is analysed yet.
+
 - Local API: `GET /api/v1/history/stored?module=` returns every pair of a
   module that has a stored report, with its changes and totals, for
   modules outside the sample too, without analysing anything (503

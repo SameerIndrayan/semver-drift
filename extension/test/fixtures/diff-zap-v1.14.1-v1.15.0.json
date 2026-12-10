@@ -1,0 +1,153 @@
+{
+    "module": "go.uber.org/zap",
+    "old": "v1.14.1",
+    "new": "v1.15.0",
+    "step": "minor",
+    "status": "breaking",
+    "changes": [
+        {
+            "package": "go.uber.org/zap",
+            "symbol": "SamplingConfig",
+            "kind": "other",
+            "breaking": true,
+            "message": "old is comparable, new is not"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "ErrorType",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 25 to 26"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "NamespaceType",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 23 to 24"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "ReflectType",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 22 to 23"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "SkipType",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 26 to 27"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "StringerType",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 24 to 25"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "Uint16Type",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 19 to 20"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "Uint32Type",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 18 to 19"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "Uint64Type",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 17 to 18"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "Uint8Type",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 20 to 21"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "UintptrType",
+            "kind": "other",
+            "breaking": true,
+            "message": "value changed from 21 to 22"
+        },
+        {
+            "package": "go.uber.org/zap",
+            "symbol": "SamplingConfig.Hook",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "go.uber.org/zap",
+            "symbol": "WithCaller",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "LogDropped",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "LogSampled",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "NewSamplerWithOptions",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "SamplerHook",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "SamplerOption",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "SamplingDecision",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        },
+        {
+            "package": "go.uber.org/zap/zapcore",
+            "symbol": "TimeFullType",
+            "kind": "added",
+            "breaking": false,
+            "message": "added"
+        }
+    ],
+    "counts": {
+        "added": 9,
+        "other": 11
+    }
+}

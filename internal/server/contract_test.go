@@ -398,6 +398,9 @@ func TestContractExtensionFixtures(t *testing.T) {
 		"history-testify.json":             "History",
 		"diff-testify-v1.9.0-v1.10.0.json": "Report",
 		"error-not-in-sample.json":         "Error",
+		"history-zap.json":                 "History",
+		"history-runc.json":                "History",
+		"diff-zap-v1.14.1-v1.15.0.json":    "Report",
 	} {
 		b, err := os.ReadFile(filepath.Join(dir, file))
 		if err != nil {
