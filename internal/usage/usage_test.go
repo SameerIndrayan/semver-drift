@@ -152,3 +152,31 @@ func TestBrokenModuleReportsErrors(t *testing.T) {
 		t.Fatal("type errors not reported")
 	}
 }
+
+func TestTextAndCounts(t *testing.T) {
+	res, err := Load(app, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	syms, mods := Counts(res)
+	// Base NewServer Base.Hello Server.Base Base.ID Server.Start Server Server.Stop
+	// Box Box.Val Box.Get Map Server.Addr clock.Clock clock.Clock.Now
+	if syms != 15 || mods != 1 {
+		t.Errorf("counts = %d symbols %d modules, want 15 and 1", syms, mods)
+	}
+	var b strings.Builder
+	if err := Text(&b, res); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{
+		"main.go:18:16        example.com/kit@v1.0.0  kit.Base.Hello    method  promoted via Base\n",
+		"main.go:33:13        example.com/kit@v1.0.0  kit.Box           type    written as example.com/kit.IntBox; [int]\n",
+		"main.go:34:16        example.com/kit@v1.0.0  kit.Server.Addr   field\n",
+		"\n21 references to 15 symbols of 1 module\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+}

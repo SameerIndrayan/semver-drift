@@ -23,14 +23,16 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/server"
 	"github.com/SameerIndrayan/semver-drift/internal/store"
 	"github.com/SameerIndrayan/semver-drift/internal/sumcheck"
+	"github.com/SameerIndrayan/semver-drift/internal/usage"
 )
 
-const usage = `semver-drift: API drift between Go module releases
+const usageText = `semver-drift: API drift between Go module releases
 
 Usage:
   semver-drift diff [flags] <module> <old-version> <new-version>
   semver-drift history [flags] <module>
   semver-drift serve [flags]
+  semver-drift usage [-json] [-tests] [dir]
   semver-drift version
 
 Exit status of diff: 0 compatible, 1 incompatible changes, 3 unknown
@@ -65,6 +67,13 @@ of this module path, without pre-releases, pseudo-versions and retracted
 versions), analyses every consecutive pair, prints a timeline (or JSON
 with -json) on stdout and one progress line per pair on stderr.
 
+usage type-checks the module in dir (default ".") and lists every symbol
+of another module it references, one line per place with file:line:col.
+Promoted fields and methods, method values, generic instances and aliases
+are resolved to the symbol that defines them. -tests also reads _test.go
+files. Exit 0, or 3 when a package did not type-check (references from it
+may be missing), 2 when the module cannot be loaded.
+
 Flags of serve:
   -addr ADDR     loopback address to listen on (default 127.0.0.1:7070)
   -sample FILE   release-history sample (default data/sample/releases.json)
@@ -78,7 +87,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usageText)
 		return 2
 	}
 	switch args[0] {
@@ -88,14 +97,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runHistory(args[1:], stdout, stderr)
 	case "serve":
 		return runServe(args[1:], stderr)
+	case "usage":
+		return runUsage(args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, "semver-drift dev")
 		return 0
 	case "help", "-h", "--help":
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(stdout, usageText)
 		return 0
 	default:
-		fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
+		fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usageText)
 		return 2
 	}
 }
@@ -165,7 +176,7 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if fs.NArg() != 3 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usageText)
 		return 2
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
@@ -255,7 +266,7 @@ func runHistory(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if fs.NArg() != 1 || *jobs < 1 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usageText)
 		return 2
 	}
 	mod := fs.Arg(0)
@@ -299,6 +310,47 @@ func runHistory(args []string, stdout, stderr io.Writer) int {
 		return 1
 	case tl.Summary.Unknown > 0:
 		return 3
+	}
+	return 0
+}
+
+func runUsage(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("usage", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	asJSON := fs.Bool("json", false, "print JSON")
+	tests := fs.Bool("tests", false, "also read _test.go files")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 1 {
+		fmt.Fprint(stderr, usageText)
+		return 2
+	}
+	dir := "."
+	if fs.NArg() == 1 {
+		dir = fs.Arg(0)
+	}
+	res, err := usage.Load(dir, usage.Options{Tests: *tests})
+	if err == nil && res.Module == "" {
+		err = fmt.Errorf("no packages of a main module found in %s", dir) // eg a dir without go.mod
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	if *asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		err = enc.Encode(res)
+	} else {
+		err = usage.Text(stdout, res)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	if len(res.Errors) > 0 {
+		return 3 // some refs may be missing
 	}
 	return 0
 }
