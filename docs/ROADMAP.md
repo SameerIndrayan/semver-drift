@@ -36,8 +36,10 @@ Next stages, one pull request each, roughly in this order:
    line and column; promoted fields and methods, method values, generic
    instances and aliases resolved to the defining symbol, checked on a
    hand-worked fixture; `semver-drift usage [dir]`.
-8. `impact` command: intersect usage with a proposed upgrade's changes;
-   text, JSON and CI exit code.
+8. `impact` (done): intersect usage with a proposed upgrade's incompatible
+   changes (same symbol, member of a changed type, removed package,
+   interface that gained a method); text, JSON, exit 1 on a hit; checked
+   on a fixture against the real `go build` errors.
 9. Warning reduction: usage-matched warnings versus raw diff on real
    projects, with missed breaks counted.
 10. Evaluation harness: apply real upgrades to pinned open-source consumer

@@ -8,8 +8,9 @@ and diff path works end to end on real modules, for one pair (`diff`) or
 for every release of one module (`history`) or the whole sample (`study`),
 and the verdicts are checked against 40 hand-labelled pairs (`agree`).
 `usage` lists every dependency symbol a project references, with file and
-line. Matching that list against a diff (`impact`) and the compile-based
-evaluation are planned in [docs/ROADMAP.md](docs/ROADMAP.md).
+line, and `impact` matches that list against the diff of a proposed
+upgrade. The compile-based evaluation is planned in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Problem
 
@@ -67,6 +68,14 @@ semver-drift is built to answer two questions:
   `kit.Handle = Server` as `Server`, with the alias name kept, because
   removing the alias breaks the line too. Method values and method
   expressions are marked.
+- `impact <module>@<version> [dir]` reads the version of the module your
+  `go.mod` requires, diffs it against the proposed one (the same path as
+  `diff`, so the store and checksum checks apply), runs `usage`, and keeps
+  only the incompatible changes that touch a listed symbol. A reference
+  is hit when it names the changed symbol, when it uses a member `T.X` of
+  a removed or changed type `T`, when its whole package was removed, or
+  when it names an interface that gained a method. Exit 1 if anything is
+  hit, so it can gate an upgrade in CI.
 - Details a data science student can follow: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 
 ## Architecture
@@ -91,7 +100,8 @@ flowchart LR
     ST[store<br/>one JSON report per pair]
     SV[server<br/>loopback REST API]
     UG[usage<br/>symbols your module uses]
-    CLI[cmd/semver-drift<br/>diff, history, usage, serve]
+    IM[impact<br/>used symbols that break]
+    CLI[cmd/semver-drift<br/>diff, history, usage, impact, serve]
   end
   subgraph js[JavaScript: extension]
     BG[background.js<br/>fetches the API]
@@ -108,6 +118,8 @@ flowchart LR
   SV --> ST
   CLI --> AN
   CLI --> UG
+  CLI --> IM
+  IM --> UG & DR
   CLI --> HI --> AN
   HI --> SA
   CLI --> SV --> AN
@@ -123,6 +135,7 @@ flowchart LR
 | `internal/sumcheck` | Checks a zip's `h1:` hash against the checksum database through `golang.org/x/mod/sumdb` (signed tree heads, inclusion proofs, disk cache); reads `GOSUMDB`, `GONOSUMDB`, `GOPRIVATE` |
 | `internal/surface` | Loads the importable packages of a release (skips `internal/`, `vendor/`, `main`) |
 | `internal/usage` | Every dependency symbol a module references, with file:line:col; promoted fields and methods, method values, generic instances and aliases resolved to the defining symbol |
+| `internal/impact` | Intersects usage with the incompatible changes of an upgrade (same symbol, member of a changed type, removed package, interface that gained a method); required version and replace from `go.mod` |
 | `internal/drift` | Runs apidiff, classifies each change, decides compatible / breaking / unknown |
 | `internal/versions` | Semver ordering, pre-release and pseudo-version filtering, retractions, step labels |
 | `internal/sample` | The selection rule and per-module release history |
@@ -289,6 +302,46 @@ generic types and functions with inferred type arguments, and three kinds
 of alias. The tests pass with alias nodes off (this module's setting) and
 on (`GODEBUG=gotypesalias=1`).
 
+### Impact on this repository
+
+`semver-drift impact` run on this repository on 2026-12-09 against the
+real proxy and checksum database (same machine; wall time includes the
+download on the first run):
+
+| Upgrade | Step | Incompatible changes in the diff | Places hit here | Time |
+|---|---|---|---|---|
+| golang.org/x/mod v0.22.0 -> v0.24.0 | v0 | 0 | 0 | 5.3 s |
+| golang.org/x/tools v0.28.0 -> v0.30.0 | v0 | 1 (`checker.Options`) | 0 | 19.3 s |
+| golang.org/x/tools v0.28.0 -> v0.36.0 | v0 | 3 (`checker.Options`, packages `go/expect` and `go/packages/packagestest` removed) | 0 | 12.1 s |
+
+So a raw diff would warn three times for the x/tools v0.36.0 upgrade and
+`impact` warns zero times, because this project uses none of those
+symbols (57 references to x/tools, all in `go/packages`). This has not
+yet been checked by actually upgrading and building; that is the
+evaluation stage. Type-level matching also cannot see that a newer x/tools
+may need a newer Go version.
+
+The correctness check is the fixture in
+[testdata/fixtures/impact](testdata/fixtures/impact/README.md): an app
+that calls a changed `Parse` and an unchanged `Format`, uses a removed
+method as a method value, calls a removed method promoted through an
+embedded field, and assigns its own type to an interface that gains a
+method. `impact` reports exactly main.go lines 15, 20, 23 and 24, and not
+`Format` (line 19) or the unchanged `Source.Read` (line 25). Moving the
+fixture to v1.1.0 and running `go build` fails at the same four lines.
+
+```
+example.com/meter v1.0.0 -> v1.1.0 (minor step) in example.com/app
+note: go.mod replaces example.com/meter with ../meter/v1.0.0, the diff compares the proxy releases
+main.go:15:18  meter.Parse          signature-changed  changed from func(string) (Reading, error) to func(string, bool) (Reading, error)
+main.go:20:14  meter.Reading.Scale  removed            method value
+main.go:23:16  meter.Base.Label     removed            promoted via Base
+main.go:24:16  meter.Source.Close   added              breaks only if your types implement Source
+4 places in your code hit 4 of 5 incompatible changes (12 references to the module)
+not used here: meter.Max
+BREAKS: the upgrade changes symbols you use
+```
+
 ## How to run
 
 Requirements: Go 1.23 or later, Node 20 or later (only for the extension
@@ -324,6 +377,11 @@ SEMVER_DRIFT_NET=1 go test -run Real ./internal/sumcheck
 ./bin/semver-drift usage ~/src/myproject
 ./bin/semver-drift usage -json -tests .
 
+# would upgrading a dependency break your code: the used symbols that
+# change incompatibly, file:line:col (exit 1 if any, 3 unknown, 0 safe);
+# takes the diff flags (-cache, -proxy, -sumdb, -store) and -json, -tests
+./bin/semver-drift impact golang.org/x/tools@v0.36.0 .
+
 # local API for the extension (loopback only); it reads the same store
 # and so keeps earlier results across restarts
 ./bin/semver-drift serve
@@ -356,8 +414,8 @@ to load its diff.
   changes behaviour is reported as compatible.
 - apidiff's rules are stricter than "your code still compiles": adding a
   method to an interface breaks only code that implements it, and adding a
-  field can break only unkeyed struct literals. Usage matching (the
-  `usage` list is done, `impact` is planned) is meant to narrow this down.
+  field can break only unkeyed struct literals. `impact` narrows
+  this down to changes that touch a symbol you use.
 - `usage` sees only names written in the code. When your own type is
   passed where a dependency interface is expected, the interface's methods
   are not listed, though adding a method to that interface breaks you. An
@@ -367,6 +425,14 @@ to load its diff.
   are not read. `g.Lock()` on a dependency type that embeds `sync.Mutex`
   lists the embedded field `Guard.Mutex` but not `Lock`, which belongs to
   the standard library.
+- `impact` ties a new interface method to every line that names the
+  interface. That catches `var s dep.Source = myType{}` but over-warns a
+  line that only holds a value the library made, and misses your type
+  passed straight to a function that takes the interface (no name is
+  written). It compares the proxy releases even when `go.mod` replaces
+  the module (it prints a note), reads only the module's own `require`
+  line (not what a workspace or another dependency selects), and refuses
+  downgrades.
 - Type aliases are turned off (`godebug gotypesalias=0` in `go.mod`) because
   this apidiff version panics on them. An alias is therefore compared as the
   type it names, which explains reports like the testify one above.

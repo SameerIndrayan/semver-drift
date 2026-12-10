@@ -222,7 +222,7 @@ Results should be read as "among these 76 modules", not "in Go".
 
 A raw diff over-warns: if `Legacy` was removed but you never call it, the
 upgrade is safe for you. So the second half of the tool looks at your own
-code instead of the library's. It has two steps; the first is built.
+code instead of the library's. It has two steps, both built.
 
 **Step 1, `usage`: which library names does my code use?** Think of it as
 building an index from a text: for every word in your program that refers
@@ -254,16 +254,43 @@ On this repository itself, `usage` finds 135 references to 74 symbols in
 three modules; only 8 of those symbols belong to apidiff (README,
 "Usage on this repository").
 
-**Step 2, `impact` (planned):** intersect that list with the diff of a
-proposed upgrade and print only the changes that hit a listed symbol. The
-evaluation will then apply real upgrades to pinned open-source projects,
-run the compiler, and compare:
+**Step 2, `impact`: which of those names does the upgrade break?** Take
+the list from step 1 and the list of incompatible changes from the diff
+(old version = the one your `go.mod` requires, new = the one proposed),
+and keep a reference when it is hit by a change. It is a join of two
+tables on (package, symbol), with three extra rules because a change to
+one name can break a different name:
+
+| Change | References it hits | Example |
+|---|---|---|
+| symbol `S` removed or changed | the ones naming `S` | `Parse` gains a parameter, `meter.Parse(...)` breaks |
+| type `T` removed or changed | also every `T.X` (fields, methods) | `T` deleted, so `t.Name` cannot compile either |
+| whole package removed | every reference into it | |
+| interface `I` gained method `M` | the ones naming `I` | `var s meter.Source = fixed{}` breaks because `fixed` lacks `Close` |
+
+A removed method does not hit its type (`Base.Label` gone does not break
+`meter.Base{}`), and a new interface method does not hit calls of the
+other methods (`src.Read()` still works). apidiff reports one removed
+promoted method once per type that carries it (on `Base` and in the
+method sets of `Sensor` and `*Sensor`); impact counts it once.
+
+On the fixture (`testdata/fixtures/impact`) this gives 4 hits out of 12
+references and 5 incompatible changes: the unchanged `Format` and the
+removed but unused `Max` are left out. The real compiler, after moving the
+fixture to the new version, fails at the same four lines. On this
+repository the x/tools v0.28.0 -> v0.36.0 diff has 3 incompatible
+changes and none hits (README, "Impact on this repository"): that is the
+over-warning a raw diff would give.
+
+The exit code is 1 when anything is hit, so a CI job can run `impact`
+before merging an upgrade. The evaluation will then apply real upgrades to
+pinned open-source projects, run the compiler, and compare:
 
 - *precision* = of the upgrades we flagged as breaking, the share that
   really failed to compile;
 - *recall* = of the upgrades that really failed, the share we flagged.
 
-What step 1 cannot see is listed in section 9.
+What the two steps cannot see is listed in section 9.
 
 ## 9. Blind spots
 
@@ -279,6 +306,10 @@ What step 1 cannot see is listed in section 9.
   library interface, and the fields of an unkeyed struct literal
   (`dep.Point{1, 2}`), leave no name behind, so a new interface method or
   a new struct field that breaks them cannot be matched to a line.
+- `impact`'s interface rule is a guess in both directions: it flags a
+  line that names the interface even when the value there came from the
+  library (no break), and it misses your type passed straight into a
+  function that takes the interface (no name written, nothing to match).
 - Some incompatible changes in apidiff's sense (adding an interface method,
   a type losing comparability) break only rare kinds of use.
 - With aliases resolved, apidiff can pair a type with a function of the
