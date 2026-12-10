@@ -332,3 +332,24 @@ func TestForgetDropsLoadedReleaseButKeepsDownload(t *testing.T) {
 		t.Errorf("zip fetched %d times, want 1", n)
 	}
 }
+
+func TestSourceExtractsTheRelease(t *testing.T) {
+	a, srv := fixtureProxy(t)
+	dir, err := a.Source(context.Background(), "example.com/shapes", "v1.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil || !strings.Contains(string(b), "module example.com/shapes") {
+		t.Fatalf("go.mod in %s: %q %v", dir, b, err) // the module root, not the zip prefix dir above it
+	}
+	if _, err := a.Source(context.Background(), "example.com/shapes", "v1.1.0"); err != nil {
+		t.Fatal(err)
+	}
+	if n := srv.Hits("/example.com/shapes/@v/v1.1.0.zip"); n != 1 {
+		t.Errorf("zip fetched %d times, want 1", n) // second call reuses the download
+	}
+	if _, err := a.Source(context.Background(), "example.com/shapes", "v9.9.9"); err == nil {
+		t.Error("missing release gave no error")
+	}
+}

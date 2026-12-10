@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- New `cmd/warnings` (`make warnings`): for real dependency upgrades of the
+  sample modules (each bump their next release made, applied alone), runs
+  `go build` before and after and writes `data/results/warnings.md` and
+  `warnings.json`: incompatible changes in the raw diff against the ones
+  usage matching keeps, and every compiler error line matching did not
+  report. Finished cases are kept so a rerun resumes; `-fresh` measures
+  again.
+
 - New `impact <module>@<version> [dir]` command: diffs the version your
   go.mod requires against the proposed one and prints only the
   incompatible changes that touch a symbol your code uses, one line per

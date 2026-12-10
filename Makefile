@@ -1,4 +1,4 @@
-.PHONY: build test vet bench bench-real study agree js-test
+.PHONY: build test vet bench bench-real study agree warnings js-test
 
 build:
 	go build -o bin/semver-drift ./cmd/semver-drift
@@ -18,6 +18,10 @@ bench-real:
 # the study over data/sample; caches stay in .cache/ (needs network)
 study:
 	GOMODCACHE=$(CURDIR)/.cache/gomod GOCACHE=$(CURDIR)/.cache/gobuild go run ./cmd/study -cache .cache
+
+# raw diff warnings against usage matched ones on real upgrades, checked with go build (needs network)
+warnings:
+	GOMODCACHE=$(CURDIR)/.cache/gomod GOCACHE=$(CURDIR)/.cache/gobuild go run ./cmd/warnings -cache .cache
 
 # hand labels in data/labels.csv against data/results/study.json (offline)
 agree:

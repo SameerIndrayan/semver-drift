@@ -161,6 +161,11 @@ func (a *Analyzer) release(ctx context.Context, module, version string, tm *Timi
 	return s, err
 }
 
+// Source downloads, checks and extracts module@version and returns its directory, the same path a release takes before loading
+func (a *Analyzer) Source(ctx context.Context, module, version string) (string, error) {
+	return a.fetch(ctx, module, version)
+}
+
 func (a *Analyzer) fetch(ctx context.Context, module, version string) (string, error) {
 	zipFile, err := a.Proxy.ZipPath(ctx, module, version)
 	if err != nil {
