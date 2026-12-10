@@ -76,3 +76,20 @@ func TestBadLabelsFail(t *testing.T) {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}
 }
+
+// the committed labels must still match the committed study and results
+func TestCommittedLabels(t *testing.T) {
+	root := filepath.Join("..", "..")
+	var stdout, stderr bytes.Buffer
+	args := []string{"-study", filepath.Join(root, "data", "results", "study.json"), "-labels", filepath.Join(root, "data", "labels.csv"), "-out", ""}
+	if code := run(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	md, err := os.ReadFile(filepath.Join(root, "data", "results", "agreement.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(md) != stdout.String() {
+		t.Errorf("data/results/agreement.md is stale, run go run ./cmd/agree")
+	}
+}

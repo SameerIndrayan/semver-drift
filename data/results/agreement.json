@@ -1,0 +1,380 @@
+{
+  "labelled": 40,
+  "compared": 40,
+  "tool_breaking_label_breaking": 8,
+  "tool_breaking_label_compatible": 12,
+  "tool_compatible_label_breaking": 0,
+  "tool_compatible_label_compatible": 20,
+  "agreement": {
+    "k": 28,
+    "n": 40,
+    "rate": 0.7,
+    "ci95_low": 0.5456998118185507,
+    "ci95_high": 0.8192515477025347
+  },
+  "cohen_kappa": 0.3999999999999999,
+  "label_breaking_given_tool_breaking": {
+    "k": 8,
+    "n": 20,
+    "rate": 0.4,
+    "ci95_low": 0.21880653237281708,
+    "ci95_high": 0.6134184992377468
+  },
+  "label_compatible_given_tool_compatible": {
+    "k": 20,
+    "n": 20,
+    "rate": 1,
+    "ci95_low": 0.8388748419471806,
+    "ci95_high": 1
+  },
+  "disagreements": [
+    {
+      "module": "github.com/golang/protobuf",
+      "old": "v1.4.1",
+      "new": "v1.4.2",
+      "step": "patch",
+      "label": "compatible",
+      "note": "proto.Message is the same alias (= protoiface.MessageV1) in both releases. The reported 'changed from type to func' is a tool artefact: with aliases resolved, apidiff matches the type to the function proto.MessageV1.",
+      "tool": "breaking",
+      "incompatible_changes": 1,
+      "changes": [
+        {
+          "package": "github.com/golang/protobuf/proto",
+          "symbol": "Message",
+          "kind": "type-changed",
+          "breaking": true,
+          "message": "changed from type to func"
+        }
+      ]
+    },
+    {
+      "module": "github.com/golang/protobuf",
+      "old": "v1.5.1",
+      "new": "v1.5.2",
+      "step": "patch",
+      "label": "compatible",
+      "note": "jsonpb fix for null values with custom unmarshalers; nothing exported changed. Same false proto.Message 'type to func' report as every golang/protobuf v1.4+ pair.",
+      "tool": "breaking",
+      "incompatible_changes": 1,
+      "changes": [
+        {
+          "package": "github.com/golang/protobuf/proto",
+          "symbol": "Message",
+          "kind": "type-changed",
+          "breaking": true,
+          "message": "changed from type to func"
+        }
+      ]
+    },
+    {
+      "module": "github.com/onsi/ginkgo/v2",
+      "old": "v2.9.7",
+      "new": "v2.10.0",
+      "step": "minor",
+      "label": "compatible",
+      "note": "Only the version constants changed value (CHANGELOG: new --tags flag for ginkgo generate). Code using GINKGO_VERSION still compiles.",
+      "tool": "breaking",
+      "incompatible_changes": 3,
+      "changes": [
+        {
+          "package": "github.com/onsi/ginkgo/v2",
+          "symbol": "GINKGO_VERSION",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from \"2.9.7\" to \"2.10.0\""
+        },
+        {
+          "package": "github.com/onsi/ginkgo/v2/dsl/core",
+          "symbol": "GINKGO_VERSION",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from \"2.9.7\" to \"2.10.0\""
+        },
+        {
+          "package": "github.com/onsi/ginkgo/v2/types",
+          "symbol": "VERSION",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from \"2.9.7\" to \"2.10.0\""
+        }
+      ]
+    },
+    {
+      "module": "github.com/onsi/ginkgo/v2",
+      "old": "v2.23.3",
+      "new": "v2.23.4",
+      "step": "patch",
+      "label": "compatible",
+      "note": "Version constants changed value; the rest is internal fixes. Nothing a caller references was removed or retyped.",
+      "tool": "breaking",
+      "incompatible_changes": 3,
+      "changes": [
+        {
+          "package": "github.com/onsi/ginkgo/v2",
+          "symbol": "GINKGO_VERSION",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from \"2.23.3\" to \"2.23.4\""
+        },
+        {
+          "package": "github.com/onsi/ginkgo/v2/dsl/core",
+          "symbol": "GINKGO_VERSION",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from \"2.23.3\" to \"2.23.4\""
+        },
+        {
+          "package": "github.com/onsi/ginkgo/v2/types",
+          "symbol": "VERSION",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from \"2.23.3\" to \"2.23.4\""
+        }
+      ]
+    },
+    {
+      "module": "github.com/onsi/gomega",
+      "old": "v1.4.3",
+      "new": "v1.5.0",
+      "step": "minor",
+      "label": "compatible",
+      "note": "GOMEGA_VERSION value changed. GomegaAssertion, GomegaAsyncAssertion and GomegaWithT became aliases of new Assertion, AsyncAssertion and WithT (CHANGELOG: remove stuttering), so old names keep working.",
+      "tool": "breaking",
+      "incompatible_changes": 1,
+      "changes": [
+        {
+          "package": "github.com/onsi/gomega",
+          "symbol": "GOMEGA_VERSION",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from \"1.4.3\" to \"1.5.0\""
+        }
+      ]
+    },
+    {
+      "module": "github.com/onsi/gomega",
+      "old": "v1.10.1",
+      "new": "v1.10.2",
+      "step": "patch",
+      "label": "compatible",
+      "note": "GOMEGA_VERSION value changed; WithT methods reordered and WithT.ExpectWithOffset etc. added. No removal.",
+      "tool": "breaking",
+      "incompatible_changes": 1,
+      "changes": [
+        {
+          "package": "github.com/onsi/gomega",
+          "symbol": "GOMEGA_VERSION",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from \"1.10.1\" to \"1.10.2\""
+        }
+      ]
+    },
+    {
+      "module": "github.com/robfig/cron/v3",
+      "old": "v3.0.0",
+      "new": "v3.0.1",
+      "step": "patch",
+      "label": "compatible",
+      "note": "WithParser now takes the ScheduleParser interface instead of the Parser struct; Parser has a value Parse method, so WithParser(cron.NewParser(...)) still compiles. Only storing WithParser in a func(Parser) Option variable would break.",
+      "tool": "breaking",
+      "incompatible_changes": 1,
+      "changes": [
+        {
+          "package": "github.com/robfig/cron/v3",
+          "symbol": "WithParser",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(Parser) Option to func(ScheduleParser) Option"
+        }
+      ]
+    },
+    {
+      "module": "github.com/spf13/cobra",
+      "old": "v1.8.1",
+      "new": "v1.9.0",
+      "step": "minor",
+      "label": "compatible",
+      "note": "Introduces named type CompletionFunc for the completion function signature. Function literals and unnamed func values are still assignable, and InitDefaultCompletionCmd(...string) accepts the old zero-argument call.",
+      "tool": "breaking",
+      "incompatible_changes": 5,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GetFlagCompletionFunc",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(string) (func(*Command, []string, string) ([]string, ShellCompDirective), bool) to func(string) (CompletionFunc, bool)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).InitDefaultCompletionCmd",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func() to func(...string)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).RegisterFlagCompletionFunc",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(string, func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective)) error to func(string, CompletionFunc) error"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.ValidArgsFunction",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(*Command, []string, string) ([]string, ShellCompDirective) to CompletionFunc"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "FixedCompletions",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func([]string, ShellCompDirective) func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective) to func([]string, ShellCompDirective) CompletionFunc"
+        }
+      ]
+    },
+    {
+      "module": "github.com/spf13/cobra",
+      "old": "v1.9.0",
+      "new": "v1.9.1",
+      "step": "patch",
+      "label": "compatible",
+      "note": "CompletionFunc becomes an alias of the same func type; every use still compiles. Reported only because the tool resolves aliases before comparing.",
+      "tool": "breaking",
+      "incompatible_changes": 5,
+      "changes": [
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).GetFlagCompletionFunc",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(string) (CompletionFunc, bool) to func(string) (func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective), bool)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "(*Command).RegisterFlagCompletionFunc",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func(string, CompletionFunc) error to func(string, func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective)) error"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "Command.ValidArgsFunction",
+          "kind": "type-changed",
+          "breaking": true,
+          "message": "changed from CompletionFunc to func(*Command, []string, string) ([]string, ShellCompDirective)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "CompletionFunc",
+          "kind": "type-changed",
+          "breaking": true,
+          "message": "changed from CompletionFunc to func(*Command, []string, string) ([]string, ShellCompDirective)"
+        },
+        {
+          "package": "github.com/spf13/cobra",
+          "symbol": "FixedCompletions",
+          "kind": "signature-changed",
+          "breaking": true,
+          "message": "changed from func([]string, ShellCompDirective) CompletionFunc to func([]string, ShellCompDirective) func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective)"
+        }
+      ]
+    },
+    {
+      "module": "google.golang.org/protobuf",
+      "old": "v1.21.0",
+      "new": "v1.22.0",
+      "step": "minor",
+      "label": "compatible",
+      "note": "Methods added to protoreflect descriptor interfaces, which embed an unexported doNotImplement method so no outside type can implement them. protoimpl.WeakFields changed but protoimpl is documented as for generated code only; other changes are constant values.",
+      "tool": "breaking",
+      "incompatible_changes": 6,
+      "changes": [
+        {
+          "package": "google.golang.org/protobuf/reflect/protoreflect",
+          "symbol": "FieldDescriptor.HasOptionalKeyword",
+          "kind": "added",
+          "breaking": true,
+          "message": "added"
+        },
+        {
+          "package": "google.golang.org/protobuf/reflect/protoreflect",
+          "symbol": "FieldDescriptor.HasPresence",
+          "kind": "added",
+          "breaking": true,
+          "message": "added"
+        },
+        {
+          "package": "google.golang.org/protobuf/reflect/protoreflect",
+          "symbol": "OneofDescriptor.IsSynthetic",
+          "kind": "added",
+          "breaking": true,
+          "message": "added"
+        },
+        {
+          "package": "google.golang.org/protobuf/runtime/protoimpl",
+          "symbol": "MaxVersion",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from 21 to 22"
+        },
+        {
+          "package": "google.golang.org/protobuf/runtime/protoimpl",
+          "symbol": "WeakFields",
+          "kind": "type-changed",
+          "breaking": true,
+          "message": "changed from map[int32]google.golang.org/protobuf/runtime/protoiface.MessageV1 to map[int32]google.golang.org/protobuf/reflect/protoreflect.ProtoMessage"
+        },
+        {
+          "package": "google.golang.org/protobuf/types/descriptorpb",
+          "symbol": "Default_FileOptions_CcEnableArenas",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from false to true"
+        }
+      ]
+    },
+    {
+      "module": "google.golang.org/protobuf",
+      "old": "v1.23.0",
+      "new": "v1.24.0",
+      "step": "minor",
+      "label": "compatible",
+      "note": "Only protoimpl.MaxVersion changed value (23 to 24); additions otherwise.",
+      "tool": "breaking",
+      "incompatible_changes": 1,
+      "changes": [
+        {
+          "package": "google.golang.org/protobuf/runtime/protoimpl",
+          "symbol": "MaxVersion",
+          "kind": "other",
+          "breaking": true,
+          "message": "value changed from 23 to 24"
+        }
+      ]
+    },
+    {
+      "module": "gopkg.in/square/go-jose.v2",
+      "old": "v2.0.0",
+      "new": "v2.0.1",
+      "step": "patch",
+      "label": "compatible",
+      "note": "Encrypter interface gains Options(); Encrypter values come from NewEncrypter and the package does not expect callers to implement it. Callers using an Encrypter still compile.",
+      "tool": "breaking",
+      "incompatible_changes": 1,
+      "changes": [
+        {
+          "package": "gopkg.in/square/go-jose.v2",
+          "symbol": "Encrypter.Options",
+          "kind": "added",
+          "breaking": true,
+          "message": "added"
+        }
+      ]
+    }
+  ],
+  "skipped": []
+}
