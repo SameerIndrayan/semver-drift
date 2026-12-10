@@ -123,6 +123,10 @@ on 2026-12-07 to the `watch` command.
 
 ### Changed
 
+- `semver-drift version` prints `semver-drift v0.1.0` instead of
+  `semver-drift dev`; a test keeps it equal to the newest version heading
+  here.
+
 - The README architecture diagram and table now cover every package in
   `internal/` (study, agree, warnings, eval, report and testproxy were
   missing), grouped by what each part does; a test fails when a package is

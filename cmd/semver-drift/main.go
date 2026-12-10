@@ -28,6 +28,8 @@ import (
 	"golang.org/x/mod/semver"
 )
 
+const version = "0.1.0" // bump together with a new ## [x.y.z] heading in CHANGELOG.md
+
 const usageText = `semver-drift: API drift between Go module releases
 
 Usage:
@@ -139,7 +141,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "watch":
 		return runWatch(args[1:], stdout, stderr)
 	case "version":
-		fmt.Fprintln(stdout, "semver-drift dev")
+		fmt.Fprintln(stdout, "semver-drift v"+version) // same number as the newest changelog heading
 		return 0
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usageText)
