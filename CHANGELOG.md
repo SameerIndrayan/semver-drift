@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- New `impact <module>@<version> [dir]` command: diffs the version your
+  go.mod requires against the proposed one and prints only the
+  incompatible changes that touch a symbol your code uses, one line per
+  place with file:line:col. Exit 1 if a used symbol breaks (a CI gate for
+  upgrades), 3 if the diff is unknown or a package does not type-check, 0
+  otherwise. Takes the `diff` flags plus `-json` and `-tests`; refuses
+  downgrades.
+
 - New `usage [dir]` command: type-checks your module and lists every
   symbol of another module it references, one line per place with
   file:line:col, module and version. Promoted fields and methods (with the

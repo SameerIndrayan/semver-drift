@@ -17,6 +17,7 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/analyze"
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/history"
+	"github.com/SameerIndrayan/semver-drift/internal/impact"
 	"github.com/SameerIndrayan/semver-drift/internal/proxy"
 	"github.com/SameerIndrayan/semver-drift/internal/report"
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
@@ -24,6 +25,7 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/store"
 	"github.com/SameerIndrayan/semver-drift/internal/sumcheck"
 	"github.com/SameerIndrayan/semver-drift/internal/usage"
+	"golang.org/x/mod/semver"
 )
 
 const usageText = `semver-drift: API drift between Go module releases
@@ -33,6 +35,7 @@ Usage:
   semver-drift history [flags] <module>
   semver-drift serve [flags]
   semver-drift usage [-json] [-tests] [dir]
+  semver-drift impact [flags] <module>@<version> [dir]
   semver-drift version
 
 Exit status of diff: 0 compatible, 1 incompatible changes, 3 unknown
@@ -74,6 +77,15 @@ are resolved to the symbol that defines them. -tests also reads _test.go
 files. Exit 0, or 3 when a package did not type-check (references from it
 may be missing), 2 when the module cannot be loaded.
 
+impact reads the version of <module> that dir/go.mod (default ".")
+requires, diffs it against <version> like diff does (same -cache, -proxy,
+-sumdb, -store and -timeout flags), lists every symbol of the module the
+project uses like usage does (-tests to read _test.go files too), and
+prints each file:line:col where a used symbol changes incompatibly (-json
+for JSON). Exit 1 when a used symbol breaks, else 3 when the diff is
+unknown or a package did not type-check, else 0; 2 on a usage error or
+when go.mod does not require the module.
+
 Flags of serve:
   -addr ADDR     loopback address to listen on (default 127.0.0.1:7070)
   -sample FILE   release-history sample (default data/sample/releases.json)
@@ -99,6 +111,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runServe(args[1:], stderr)
 	case "usage":
 		return runUsage(args[1:], stdout, stderr)
+	case "impact":
+		return runImpact(args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, "semver-drift dev")
 		return 0
@@ -351,6 +365,82 @@ func runUsage(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(res.Errors) > 0 {
 		return 3 // some refs may be missing
+	}
+	return 0
+}
+
+func runImpact(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("impact", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var c common
+	c.register(fs, 5*time.Minute)
+	asJSON := fs.Bool("json", false, "print JSON")
+	tests := fs.Bool("tests", false, "also read _test.go files")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() < 1 || fs.NArg() > 2 {
+		fmt.Fprint(stderr, usageText)
+		return 2
+	}
+	mod, to, ok := strings.Cut(fs.Arg(0), "@")
+	if !ok || mod == "" || !semver.IsValid(to) {
+		fmt.Fprintf(stderr, "semver-drift: want <module>@<version> like example.com/m@v1.2.0, got %q\n", fs.Arg(0))
+		return 2
+	}
+	dir := "."
+	if fs.NArg() == 2 {
+		dir = fs.Arg(1)
+	}
+	from, replace, err := impact.Required(dir, mod)
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	if from == to {
+		fmt.Fprintf(stderr, "semver-drift: %s already requires %s %s\n", dir, mod, to)
+		return 2
+	}
+	if semver.Compare(to, from) < 0 {
+		fmt.Fprintf(stderr, "semver-drift: %s is older than the required %s, impact checks upgrades only\n", to, from) // a downgrade has no semver step to judge
+		return 2
+	}
+	res, err := usage.Load(dir, usage.Options{Tests: *tests})
+	if err == nil && res.Module == "" {
+		err = fmt.Errorf("no packages of a main module found in %s", dir)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
+	defer cancel()
+	a, err := c.analyzer(stderr)
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	d, _, err := a.Diff(ctx, mod, from, to)
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	r := impact.Build(res, d)
+	r.Replace = replace // the diff is of proxy releases, the local copy may differ
+	if *asJSON {
+		err = report.JSON(stdout, r)
+	} else {
+		err = impact.Text(stdout, r)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "semver-drift:", err)
+		return 2
+	}
+	switch {
+	case r.Affected():
+		return 1 // a used symbol breaks, fail the ci job
+	case d.Status == drift.StatusUnknown || len(r.Errors) > 0:
+		return 3 // cant say it is safe
 	}
 	return 0
 }
