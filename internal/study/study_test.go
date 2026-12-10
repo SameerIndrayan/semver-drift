@@ -228,6 +228,9 @@ func TestWilson(t *testing.T) {
 		{0, 10, 0, 0.27754},
 		{10, 10, 0.72246, 1},
 		{0, 0, 0, 0},
+		{5, 11, 0.21271, 0.71991}, // eval upgrade precision, centre 0.466313 half 0.253600 worked in how it works section 17
+		{5, 5, 0.56552, 1},        // eval upgrade recall, centre 0.782754 half 0.217246 so hi lands on 1
+		{1, 80, 0.00221, 0.06746}, // eval line precision, centre 0.034837 half 0.032627
 	} {
 		lo, hi := Wilson(c.k, c.n)
 		if math.Abs(lo-c.lo) > 5e-5 || math.Abs(hi-c.hi) > 5e-5 {

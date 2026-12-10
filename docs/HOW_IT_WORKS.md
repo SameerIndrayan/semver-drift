@@ -529,7 +529,7 @@ is matched by this rule and missed by an exact-line rule.
 
 precision = TP / (TP + FP), "when it warns, how often is it right";
 recall = TP / (TP + FN), "of the real breaks, how many did it warn about".
-Each comes with a 95% Wilson interval (section 7), which matters here
+Each comes with a 95% Wilson interval (section 17), which matters here
 because the counts are small.
 
 One more rule: when an import cannot be resolved, `go build` stops before
@@ -745,3 +745,162 @@ tested on a Go error with `<` in it.
 those three positions. One case, picked because it is a real break with a
 clean answer; the full counts, including the over-warnings, are in
 sections 11 and 12.
+
+## 16. How the packages fit together
+
+The README diagram shows every package in `internal/`. Read it as five
+groups, each one step further from the raw data.
+
+| Group | Packages | What goes in | What comes out |
+|---|---|---|---|
+| one release pair | `proxy`, `sumcheck`, `fetch`, `surface`, `drift`, `versions`, `analyze`, `store` | a module and two versions | one report: verdict, step, list of changes |
+| your project | `usage`, `impact` | a project folder and a proposed upgrade | the lines that use a changed symbol |
+| measurements | `sample`, `history`, `study`, `agree`, `warnings`, `eval` | the sample, hand labels, pinned projects | the tables in `data/results/` |
+| output and serving | `report`, `server` | reports from the groups above | text, JSON, the local API |
+| offline tests | `testproxy` | fixture folders | a fake module proxy and checksum database |
+
+The order inside the first group is the order of the work for one pair:
+`proxy` downloads the two zips, `sumcheck` checks each against
+sum.golang.org (section 3), `fetch` unpacks them, `surface` type-checks
+them, `drift` runs apidiff and sorts each change, and `versions` labels
+the step (patch, minor, v0). `analyze` is the one function that does all
+of this, reading `store` first so the same pair is never done twice
+(section 5). Everything else calls `analyze` instead of the steps.
+
+Each measurement command reuses the groups before it, which is why the
+numbers can be compared:
+
+- `cmd/study` runs `history` (every pair of one module) over all sample
+  modules and counts verdicts (sections 6 and 7).
+- `cmd/agree` reads the study's output and the hand labels (section 10).
+- `cmd/warnings` and `cmd/eval` run `usage` and `impact` on real projects,
+  then `go build`, and score the two against each other (sections 11 and
+  12). `eval` borrows the build and error parsing from `warnings` and the
+  interval from `study`.
+
+`testproxy` never touches the network: it serves the hand-written fixture
+modules over `httptest`, so the tests and `cmd/bench` run the same
+download, check, unpack, load and diff path as a real run.
+
+A test in `cmd/semver-drift` (`TestReadmeArchitectureListsEveryInternalPackage`)
+fails when a folder in `internal/` has no node in the diagram or no row in
+the README table, so the picture cannot fall behind the code.
+
+## 17. Matching, precision and recall on real cases
+
+Sections 8 and 12 give the rules. This section runs them by hand on real
+upgrades from `data/results/eval.json` (the run of 2026-12-10), so each
+number can be traced to a line of code someone wrote.
+
+**One upgrade, start to end.** caddy v2.8.4 requires
+`github.com/google/cel-go` v0.20.1. `go get cel-go@v0.31.0` (v0.32.0 was
+refused, its `go.mod` renames the module to `cel.dev/cel-go`) moved 23
+modules. Seven of the moved modules are ones caddy's own code references,
+so seven diffs were made. The cel-go one:
+
+- `usage` found 466 references from caddy into cel-go.
+- The diff v0.20.1 -> v0.31.0 has 77 incompatible changes.
+- The join (section 8) kept 7 of them, on 13 statements of caddy. A raw
+  diff would warn about all 77 (88 with the other moved modules).
+
+Four of the 13 statements, with the change record from the report store:
+
+| caddy line | change apidiff reports | rule that hit | after `go build` |
+|---|---|---|---|
+| `celmatcher.go:481-492`, `return interpreter.NewCall(` | `NewCall` parameter `[]Interpretable` became `[]InterpretableV2` | same symbol | error at 483:4, `cannot use []interpreter.Interpretable{…} ... as []interpreter.InterpretableV2 value` |
+| `celmatcher.go:386`, `parser.NewGlobalMacro(macroName, 1, ...)` | `NewGlobalMacro` gained a last parameter `...MacroOpt` | same symbol | compiles |
+| `celmatcher.go:73`, the struct field `prg cel.Program` | interface `cel.Program` gained method `ConcurrentEval` | interface gained a method | compiles |
+| `celmatcher.go:457`, `.Args()` on an `InterpretableCall` | `InterpretableCall.Args` changed signature | same symbol | compiles |
+
+Why the three wrong ones are wrong:
+
+- `NewGlobalMacro` gained a *variadic* parameter (`...` means "zero or
+  more"). Every existing call still compiles because it passes zero of
+  them. apidiff counts it as incompatible because code that stores the
+  function in a variable of the old exact type would break, which caddy
+  does not do.
+- `cel.Program` is an interface. A new method breaks types that
+  *implement* it, but caddy only holds a `Program` that cel-go built for
+  it. This is the interface rule guessing wrong, as section 9 warns.
+- `Args` returns `[]InterpretableV2` now instead of `[]Interpretable`.
+  caddy writes `callArgs := call.Args()` and then type-asserts
+  `callArgs[0]` to another interface, which works the same on the new
+  element type.
+
+Note the statement rule at work in the first row: `impact` names line 481,
+where the call starts, and the compiler points at line 483, where the
+argument is. The statement covers lines 481 to 492, so 483 counts as hit.
+An exact-line rule would have scored this as one false positive and one
+false negative.
+
+**The biggest source of false positives.** grpc-gateway v2.20.0, upgrade
+to `google.golang.org/protobuf` v1.36.12. The only hit change is
+`protoimpl.MaxVersion`, "value changed from 34 to 36". Every generated
+`.pb.go` file contains
+
+    _ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
+
+`EnforceVersion` is an unsigned integer type, so this line fails only if
+`MaxVersion` drops below 20, a check protobuf put there on purpose. apidiff
+treats every change of a constant's value as incompatible, so each `.pb.go`
+file becomes a reported line. Of the 79 false positive lines in the
+per-line table, 58 are this one constant.
+
+**The two tables, filled in.** Section 12 defines the cells. With the real
+counts:
+
+| per upgrade (88 measured) | build fails | builds |
+|---|---:|---:|
+| `impact` warns | TP 5 | FP 6 |
+| `impact` silent | FN 0 | TN 77 |
+
+- precision = TP / (TP + FP) = 5 / (5 + 6) = 5/11 = 45.5%. When `impact`
+  says an upgrade breaks you, it was right a bit under half the time.
+- recall = TP / (TP + FN) = 5 / (5 + 0) = 100%. Every upgrade that broke a
+  build was warned about.
+- The same five upgrades with a raw diff instead: TP 5, FP 38, so
+  precision 5/43 = 11.6% at the same recall. Matching removed 32 false
+  alarms and no true one.
+
+The five upgrades that broke are caddy with cel-go (above), and
+alertmanager and node_exporter each with `prometheus/client_golang` and
+with `prometheus/common` (both moves pull `prometheus/common` v0.66.1,
+which no longer has the `promlog` package these projects import).
+
+| per line (84 upgrades whose build type-checked) | compiler error | compiles |
+|---|---:|---:|
+| reported | TP 1 | FP 79 |
+| not reported | FN 0 | (not counted) |
+
+precision 1/80 = 1.2%, recall 1/1. Per line there is no true negative
+cell, because "every line nobody reported that still compiles" is almost
+every line of the project; it would make accuracy look near perfect and
+mean nothing. The four `promlog` builds are left out here: the go command
+stopped at the missing import before type-checking, so their 118 reported
+lines were never compiled (section 12).
+
+**How sure can we be? The Wilson interval.** 5 out of 11 is a small
+sample, so 45.5% is a rough estimate. A 95% Wilson interval gives the
+range of true rates that fit the data. With k successes out of n, p = k/n
+and z = 1.96:
+
+    centre     = (p + z^2/(2n)) / (1 + z^2/n)
+    half-width = z / (1 + z^2/n) * sqrt(p(1-p)/n + z^2/(4n^2))
+
+For precision 5/11: p = 0.454545, z^2/n = 3.8416/11 = 0.349236, so the
+divisor is 1.349236 and the centre is (0.454545 + 0.174618) / 1.349236 =
+0.466313. Under the root, 0.247934/11 + 3.8416/484 = 0.022539 + 0.007937
+= 0.030476, root 0.174575; times 1.96/1.349236 = 1.452674 gives a
+half-width of 0.253600. The interval is 0.2127 to 0.7199, the 21.3%-72.0%
+in `data/results/eval.md`. Unlike the plain p ± z·sqrt(p(1-p)/n), it
+stays inside 0 to 1 and does not shrink to nothing at 0 or n successes:
+recall 5/5 gives 56.6%-100%, so a true recall of 60% is still consistent
+with what was seen. `TestWilson` in `internal/study` checks these two
+cases and 1/80 (0.2%-6.7%) against the hand arithmetic.
+
+**The same interval in the study.** The study table
+(`data/results/study.md`, made by `cmd/study`) uses it for the share of breaking pairs. For
+v1+ patch releases: 179 breaking and 240 compatible, so 179/419 = 42.7%
+(38.1%-47.5%). The 285 unknown pairs are not in that fraction, so the
+table also shows the two extremes: if all were compatible, 179/704 =
+25.4%; if all were breaking, (179 + 285)/704 = 65.9%.
