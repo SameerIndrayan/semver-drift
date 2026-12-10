@@ -32,8 +32,10 @@ Next stages, one pull request each, roughly in this order:
 6. Hand labels (done): 40 v1+ patch and minor pairs drawn by seed from the
    study, labelled in `data/labels.csv` with a note each; `cmd/agree`
    writes the agreement, Cohen's kappa and every disagreement.
-7. `usage` package: every dependency symbol a project references, with file
-   and line; embedded types, method values, generics and aliases.
+7. `usage` (done): every dependency symbol a project references, with file,
+   line and column; promoted fields and methods, method values, generic
+   instances and aliases resolved to the defining symbol, checked on a
+   hand-worked fixture; `semver-drift usage [dir]`.
 8. `impact` command: intersect usage with a proposed upgrade's changes;
    text, JSON and CI exit code.
 9. Warning reduction: usage-matched warnings versus raw diff on real

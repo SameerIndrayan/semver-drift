@@ -371,3 +371,51 @@ func TestHistoryCommandUnknownExits3(t *testing.T) {
 		}
 	}
 }
+
+func TestUsageCommand(t *testing.T) {
+	app := filepath.Join("..", "..", "testdata", "fixtures", "usage", "app")
+	code, out, errOut := runProcess(t, "usage", app)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	// the method value line and the total, see testdata/fixtures/usage/README.md
+	for _, want := range []string{
+		"main.go:19:13        example.com/kit@v1.0.0  kit.Server.Start  method  method value\n",
+		"21 references to 15 symbols of 1 module\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+
+	code, out, _ = runProcess(t, "usage", "-json", "-tests", app)
+	if code != 0 {
+		t.Fatalf("json exit %d", code)
+	}
+	var res struct {
+		Module string `json:"module"`
+		Refs   []struct {
+			File   string `json:"file"`
+			Symbol string `json:"symbol"`
+		} `json:"refs"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Module != "example.com/app" || len(res.Refs) != 23 { // 21 plus 2 in main_test.go
+		t.Errorf("module %s, %d refs", res.Module, len(res.Refs))
+	}
+}
+
+func TestUsageCommandErrors(t *testing.T) {
+	broken := filepath.Join("..", "..", "testdata", "fixtures", "broken")
+	if code, out, _ := runProcess(t, "usage", broken); code != 3 || !strings.Contains(out, "undefined: undefinedName") {
+		t.Errorf("broken module: exit %d\n%s", code, out)
+	}
+	if code, _, _ := runProcess(t, "usage", t.TempDir()); code != 2 {
+		t.Errorf("dir without go.mod: exit %d, want 2", code)
+	}
+	if code, _, _ := runProcess(t, "usage", "a", "b"); code != 2 {
+		t.Errorf("two dirs: exit %d, want 2", code)
+	}
+}

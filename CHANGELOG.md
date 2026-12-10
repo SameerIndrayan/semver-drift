@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- New `usage [dir]` command: type-checks your module and lists every
+  symbol of another module it references, one line per place with
+  file:line:col, module and version. Promoted fields and methods (with the
+  embedded field they go through), method values and expressions, generic
+  instances (with their type arguments) and aliases (with the alias name)
+  are resolved to the defining symbol. `-json`, `-tests` for _test.go
+  files; exit 3 if a package does not type-check.
+
 - New `cmd/agree` (`go run ./cmd/agree`, or `make agree`): compares the
   study verdicts with the hand labels in `data/labels.csv` and writes
   `data/results/agreement.md` and `agreement.json` (2x2 table, agreement
