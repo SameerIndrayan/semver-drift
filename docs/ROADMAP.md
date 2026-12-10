@@ -22,9 +22,13 @@ Next stages, one pull request each, roughly in this order:
 4. `history` command (done): every consecutive pair of one module with a
    job limit, a text timeline and JSON; hand-worked three-release fixture;
    run on gopkg.in/yaml.v3 and github.com/spf13/cobra.
-5. The study: run all patch and minor pairs of the sample, write the
-   findings table (break share for v1+ patch, v1+ minor, and v0, with
-   module, release and unknown counts) and put it in the README.
+5. The study (done): `cmd/study` runs every v1+ patch, v1+ minor and v0
+   pair of the sample and writes `data/results/study.json` and the
+   findings table in the README, with module, pair and unknown counts and
+   the unknowns by reason. Open follow-ups from its unknowns: load
+   Windows-only modules with `GOOS=windows`, and resolve the dependencies
+   of releases without a `go.mod` as of their release date instead of
+   today.
 6. Hand-labelled set of release pairs and the agreement figure, with
    disagreements listed.
 7. `usage` package: every dependency symbol a project references, with file
