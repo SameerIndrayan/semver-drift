@@ -685,3 +685,63 @@ never shows one module's symbols under another's name.
 pairs of sampled modules only; a module outside the sample with stored
 pairs (`/history/stored`) gets the "not in the sample" message. It does
 not show `impact`, which needs a project folder on disk.
+
+## 15. How the README images are made
+
+Both images at the top of the README come from one script,
+`scripts/readme_images.sh`, so they can be made again and checked. Nothing
+in them is typed in by hand.
+
+**The side panel screenshot.** The script builds the binary, starts
+`semver-drift serve -cache .cache` (the store the study left) and starts
+Google Chrome headless with the DevTools protocol open on a local port.
+Two things stand in the way of "just load the extension":
+
+1. Google Chrome (not Chromium) has dropped the `--load-extension` flag;
+   Chrome 158 here started without the extension when given it. So the
+   script asks Chrome over the protocol instead
+   (`Extensions.loadUnpacked`, allowed when Chrome is started with
+   `--enable-unsafe-extension-debugging`). This loads `extension/`
+   exactly like "Load unpacked" in `chrome://extensions`.
+2. `chrome.sidePanel.open()` only works inside a user gesture, like the
+   click on the toolbar button. Calling it from the protocol is refused
+   ("may only be called in response to a user gesture"), even with the
+   protocol's own `userGesture` option. So the script opens a helper tab
+   from the extension, sends it a real mouse click (`Input.dispatchMouseEvent`),
+   and the click handler opens the panel. Then the helper tab is closed,
+   the pkg.go.dev tab is active again, and the panel follows it the same
+   way it does for a user (section 14).
+
+Headless Chrome does not draw its own window frame, so the script takes
+two pictures, the page (1000 x 640) and the panel (420 x 640), and puts
+them side by side with a one pixel border, the way Chrome lays out a side
+panel. The script prints what the panel said, which is where the numbers
+under the image come from: on 2026-12-10 for zap it picked v1.15.0 and
+said "36 releases: 2 breaking, 15 compatible, 0 unknown, 18 not analysed"
+and "0 removed, 11 changed (11 incompatible), 9 added", the same pair
+checked by hand in section 14.
+
+**The terminal GIF.** The script copies cobra v1.9.1 out of the module
+cache into a temp folder and runs four commands there, saving each output
+exactly: `go build` (it builds), `semver-drift impact` for pflag v1.0.8,
+`go get` of that version and `go build` again. The environment is the one
+`cmd/warnings` uses (cgo off, linux/amd64, no toolchain switching), so this
+is the cobra case of section 11 replayed. The only edit to the output is
+the temp folder path, replaced by `.`.
+
+A GIF is a list of pictures, each with a time to stay on screen. The
+frames are planned in `scripts/capture/frames.mjs`: each command appears
+3 characters at a time (50 ms a frame), waits 0.5 s, then its whole output
+appears and stays 2.2 s; the last frame stays 5 s before the loop. Every
+frame is drawn at the size of the biggest one, so the picture does not
+jump. Chrome draws each frame as a small HTML page, and ffmpeg joins the
+PNGs into a GIF with a 32 colour palette. The planning has `node:test`
+tests with the frame lists written out by hand (for an 8 character command:
+"go ", "go bui", "go build", then the output), and the HTML escaping is
+tested on a Go error with `<` in it.
+
+**What to read from it.** `impact` printed `command.go:42:30`,
+`command.go:1875:12` and `command.go:1875:40`; `go build` rejected exactly
+those three positions. One case, picked because it is a real break with a
+clean answer; the full counts, including the over-warnings, are in
+sections 11 and 12.

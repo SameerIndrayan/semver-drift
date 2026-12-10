@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- The README opens with a screenshot of the side panel on zap's
+  pkg.go.dev page and a GIF of `impact` on cobra v1.9.1 next to the
+  `go build` errors after the real pflag upgrade. Both come from
+  `scripts/readme_images.sh` (`make readme-images`), which loads the
+  unpacked extension into headless Chrome and records the commands as
+  they run.
+
 - The extension moved from a box inside the pkg.go.dev page to the Chrome
   side panel (toolbar button, Chrome 116 or later). It follows the active
   tab, starts on the version in the page URL or the newest breaking
