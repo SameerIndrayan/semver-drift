@@ -35,6 +35,7 @@ type Feed struct {
 	Limit    int                                                   // entries per page, 0 means MaxLimit
 	MaxPages int                                                   // stop after this many pages, 0 means no cap
 	Get      func(ctx context.Context, url string) ([]byte, error) // http get, the proxy client passes its retrying one
+	Progress func(r Result)                                        // called after each page, nil for quiet
 }
 
 // Result is what one read of the feed saw
@@ -100,6 +101,9 @@ func (f *Feed) Read(ctx context.Context, since time.Time, keep func(Entry) bool)
 			}
 		}
 		res.Next = last
+		if f.Progress != nil {
+			f.Progress(res)
+		}
 		if len(page) < limit {
 			return res, nil // a short page is the end of the feed
 		}

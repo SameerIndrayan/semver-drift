@@ -36,6 +36,7 @@ Usage:
   semver-drift serve [flags]
   semver-drift usage [-json] [-tests] [dir]
   semver-drift impact [flags] <module>@<version> [dir]
+  semver-drift watch -since TIME [flags]
   semver-drift version
 
 Exit status of diff: 0 compatible, 1 incompatible changes, 3 unknown
@@ -86,6 +87,25 @@ for JSON). Exit 1 when a used symbol breaks, else 3 when the diff is
 unknown or a package did not type-check, else 0; 2 on a usage error or
 when go.mod does not require the module.
 
+watch reads index.golang.org (every version the module proxy has seen,
+oldest first) from -since on, keeps the modules of the sample and prints
+the release pairs the sample does not have yet: new tagged releases paired
+with the release before them, with the step and the index time. Pre-
+releases, pseudo-versions, +incompatible and other majors are left out as
+in history. A back port below the newest release splits a sample pair in
+two; those pairs are listed too. Exit 0, or 2 on a usage error or when the
+feed cannot be read.
+
+Flags of watch:
+  -since TIME    start of the feed, inclusive: RFC 3339, a date (midnight
+                 UTC) or a duration back from now like 48h (required)
+  -sample FILE   release-history sample (default data/sample/releases.json)
+  -index URL     feed (default https://index.golang.org/index)
+  -limit N       entries per page, at most 2000 (default 2000)
+  -max-pages N   stop after N pages and say so (default 1000, 0 no cap)
+  -timeout DUR   overall time limit (default 10m)
+  -json          print JSON
+
 Flags of serve:
   -addr ADDR     loopback address to listen on (default 127.0.0.1:7070)
   -sample FILE   release-history sample (default data/sample/releases.json)
@@ -116,6 +136,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runUsage(args[1:], stdout, stderr)
 	case "impact":
 		return runImpact(args[1:], stdout, stderr)
+	case "watch":
+		return runWatch(args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, "semver-drift dev")
 		return 0
