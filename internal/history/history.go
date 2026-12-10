@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 
 	"github.com/SameerIndrayan/semver-drift/internal/analyze"
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
 	"github.com/SameerIndrayan/semver-drift/internal/versions"
+	"golang.org/x/mod/semver"
 )
 
 // Differ is the part of analyze.Analyzer that history needs. It must be
@@ -133,6 +135,27 @@ func Build(ctx context.Context, d Differ, m sample.Module, opt Options) (*Timeli
 	}
 	tl.Summary = summarize(len(m.Releases), tl.Pairs)
 	return tl, nil
+}
+
+// FromReports builds a timeline out of reports analysed earlier, for
+// example the ones a store holds. nothing is analysed. the pairs need not
+// be consecutive releases, releases lists every version some pair names
+func FromReports(module string, reps []*drift.Report) *Timeline {
+	tl := &Timeline{Module: module, Releases: []sample.Release{}, Pairs: []Pair{}}
+	seen := map[string]bool{}
+	for _, r := range reps {
+		p := versions.Pair{Old: r.Old, New: r.New, Step: r.Step} // the store already checked the step against the versions
+		tl.Pairs = append(tl.Pairs, fromReport(p, r, true))
+		for _, v := range []string{r.Old, r.New} {
+			if !seen[v] {
+				seen[v] = true
+				tl.Releases = append(tl.Releases, sample.Release{Version: v})
+			}
+		}
+	}
+	sort.Slice(tl.Releases, func(i, j int) bool { return semver.Compare(tl.Releases[i].Version, tl.Releases[j].Version) < 0 })
+	tl.Summary = summarize(len(tl.Releases), tl.Pairs)
+	return tl
 }
 
 // fromReport keeps the step of the release list (which knows the module

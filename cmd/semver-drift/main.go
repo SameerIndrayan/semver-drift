@@ -91,6 +91,9 @@ Flags of serve:
   -sample FILE   release-history sample (default data/sample/releases.json)
   -origins LIST  comma-separated allowed origins
                  (default https://pkg.go.dev,chrome-extension://*)
+  -projects LIST comma-separated directories /api/v1/impact may load a
+                 project from (the project dir must be one of them or
+                 inside one); empty, the default, turns impact off
 `
 
 func main() {
@@ -235,6 +238,7 @@ func runServe(args []string, stderr io.Writer) int {
 	addr := fs.String("addr", "127.0.0.1:7070", "loopback listen address")
 	samplePath := fs.String("sample", filepath.Join("data", "sample", "releases.json"), "release-history sample")
 	origins := fs.String("origins", "https://pkg.go.dev,chrome-extension://*", "allowed origins")
+	projects := fs.String("projects", "", "directories impact may load projects from")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -259,7 +263,21 @@ func runServe(args []string, stderr io.Writer) int {
 	}
 	srv := server.New(a, mods, strings.Split(*origins, ","))
 	srv.Store = a.Store
+	for _, p := range strings.Split(*projects, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		abs, err := filepath.Abs(p) // the api takes absolute dirs, so the roots are absolute too
+		if err != nil {
+			fmt.Fprintln(stderr, "semver-drift:", err)
+			return 2
+		}
+		srv.Projects = append(srv.Projects, abs)
+	}
 	fmt.Fprintf(stderr, "semver-drift: serving %d modules on http://%s/api/v1/\n", len(mods), *addr)
+	if len(srv.Projects) > 0 {
+		fmt.Fprintf(stderr, "semver-drift: impact may load projects under %s\n", strings.Join(srv.Projects, ", "))
+	}
 	hs := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	if err := hs.ListenAndServe(); err != nil {
 		fmt.Fprintln(stderr, "semver-drift:", err)
