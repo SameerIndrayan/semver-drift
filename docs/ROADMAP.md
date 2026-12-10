@@ -54,5 +54,8 @@ Next stages, one pull request each, roughly in this order:
     by package, opened from the toolbar next to pkg.go.dev. The README
     shows it on zap's pkg.go.dev page, and a GIF of `impact` next to
     `go build` on cobra, both made by `scripts/readme_images.sh`.
-12. Docs: architecture diagram refresh, "What I learned", "Next steps",
-    CHANGELOG.md, CI badge, and a v1.0.0 release.
+12. Docs: architecture diagram refresh (done: every `internal/` package
+    is in the README diagram and table, checked by a test, and
+    HOW_IT_WORKS sections 16 and 17 walk the packages and the real eval
+    cases); still open: "What I learned", "Next steps", CI badge, and a
+    v1.0.0 release.

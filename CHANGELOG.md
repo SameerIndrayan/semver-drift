@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- The README architecture diagram and table now cover every package in
+  `internal/` (study, agree, warnings, eval, report and testproxy were
+  missing), grouped by what each part does; a test fails when a package is
+  left out. docs/HOW_IT_WORKS.md has two new sections: how the packages fit
+  together, and the matching, precision, recall and Wilson interval worked
+  by hand on real cases from the eval run (caddy with cel-go, grpc-gateway
+  with protobuf's `MaxVersion`).
+
 - The README opens with a screenshot of the side panel on zap's
   pkg.go.dev page and a GIF of `impact` on cobra v1.9.1 next to the
   `go build` errors after the real pflag upgrade. Both come from
