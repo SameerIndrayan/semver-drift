@@ -12,7 +12,9 @@ line, and `impact` matches that list against the diff of a proposed
 upgrade. `cmd/warnings` measures, on 196 real upgrades, how many raw diff
 warnings that removes and which compiler errors it misses. `cmd/eval`
 applies 93 `go get` upgrades to 17 pinned open-source projects and gives
-the precision and recall of `impact` against `go build`. Remaining stages
+the precision and recall of `impact` against `go build`. The local API
+serves stored histories and `impact` too, and contract tests hold its
+responses to `openapi.yaml`. Remaining stages
 are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Problem
@@ -137,7 +139,7 @@ flowchart LR
   HI --> SA
   CLI --> SV --> AN
   SA -->|data/sample/releases.json| SV
-  BG -->|GET /api/v1/history, /diff| SV
+  BG -->|GET /api/v1/history, /history/stored, /diff, /impact| SV
   CS <--> BG
 ```
 
@@ -159,7 +161,7 @@ flowchart LR
 | `internal/report` | Text and JSON output for one pair and for a module timeline |
 | `internal/agree` | Seeded draw of pairs to label, labels CSV, 2x2 table, agreement with Wilson interval, Cohen's kappa, disagreement list |
 | `internal/store` | One JSON file per pair, keyed `module@old..new`, case-escaped paths, atomic rename on write, corrupt or stale files rejected |
-| `internal/server` | `GET /api/v1/health`, `/history`, `/diff`, `/openapi.yaml`; loopback only, Host and Origin checks |
+| `internal/server` | `GET /api/v1/health`, `/history`, `/history/stored`, `/diff`, `/impact`, `/openapi.yaml`; loopback only, Host and Origin checks, impact only inside `-projects` dirs; contract tests validate every response against `openapi.yaml` |
 | `extension/` | Manifest V3 extension, no framework; logic tested with `node:test` |
 
 ## Results
@@ -356,6 +358,36 @@ main.go:24:16  meter.Source.Close   added              breaks only if your types
 not used here: meter.Max
 BREAKS: the upgrade changes symbols you use
 ```
+
+### The local API on real data
+
+The contract is [internal/server/openapi.yaml](internal/server/openapi.yaml),
+also served at `/api/v1/openapi.yaml`. Every object in it is closed
+(`additionalProperties: false`) and lists its required fields.
+`internal/server/contract_test.go` sends requests for every documented
+path and status (200, 400, 403, 404, 422, 503) to the real handlers and
+validates status, content type and body against the file. It fails when a
+handler adds, drops or renames a field, sends `null` for an array or map,
+uses an error code or status the file does not list, or when a route and a
+path in the file stop matching. The saved responses the extension's
+`node:test` suite uses are validated against the same schemas. Breaking
+each of these on purpose (renaming `from_store`, adding a health field,
+removing the null guard, answering 500 instead of 422, renaming
+`store_off`) made the test fail with the field path in the message.
+
+Run on 2026-12-10 against the store the study left in `.cache/reports`
+(1322 stored pairs) with `serve -cache .cache -projects .`:
+
+- `/api/v1/history/stored?module=github.com/spf13/cobra` returned 26
+  stored pairs over 27 releases: 19 compatible, 7 breaking, 3 of them v1+
+  patch or minor breaks (v1.3.0 -> v1.4.0, v1.8.1 -> v1.9.0,
+  v1.9.0 -> v1.9.1). Nothing was analysed for it.
+- `/api/v1/impact` on this repository for golang.org/x/tools v0.36.0
+  returned 3 incompatible changes, 57 references, 0 hits and
+  `affected: false`. Apart from `affected`, the body was identical to
+  `semver-drift impact -json golang.org/x/tools@v0.36.0 .`.
+- The same request with `dir=/tmp` got 403 `project_not_allowed`, and a
+  request with `Origin: https://evil.example` got 403 `origin_not_allowed`.
 
 ### Warning reduction on real upgrades
 
@@ -580,6 +612,12 @@ SEMVER_DRIFT_NET=1 go test -run Real ./internal/sumcheck
 # and so keeps earlier results across restarts
 ./bin/semver-drift serve
 curl 'http://127.0.0.1:7070/api/v1/history?module=github.com/spf13/cobra'
+# every stored pair of a module with its changes, sample or not, never analyses
+curl 'http://127.0.0.1:7070/api/v1/history/stored?module=github.com/spf13/cobra'
+# impact over http needs the project dir allowed when the server starts
+./bin/semver-drift serve -projects ~/src
+curl -G http://127.0.0.1:7070/api/v1/impact --data-urlencode dir=$HOME/src/myproject \
+  --data-urlencode module=golang.org/x/tools --data-urlencode to=v0.36.0
 
 # tests
 go test ./...

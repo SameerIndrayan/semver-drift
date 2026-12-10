@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Local API: `GET /api/v1/history/stored?module=` returns every pair of a
+  module that has a stored report, with its changes and totals, for
+  modules outside the sample too, without analysing anything (503
+  `store_off` under `-store off`). `GET /api/v1/impact?dir=&module=&to=`
+  answers like `impact -json` plus `affected`, for projects inside a
+  directory given to the new `serve -projects` flag (403
+  `project_not_allowed` otherwise, also when no `-projects` is given).
+  `/diff` now sends `[]` and `{}` instead of `null`. `openapi.yaml` is
+  version 0.2.0 with closed objects and required fields, and contract
+  tests check every handler response against it.
+
 - New `cmd/eval` (`make eval`): applies each upgrade of the pinned
   open-source projects in `data/eval/consumers.json` with `go get` in a
   temp copy, runs `go build` before and after (no tests, cgo off), and

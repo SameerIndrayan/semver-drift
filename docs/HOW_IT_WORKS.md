@@ -565,3 +565,60 @@ protobuf file.
   counted as compatible).
 - Only non-test code on linux/amd64 is built, the same configuration
   `usage` loads.
+
+## 13. The API contract and how it is tested
+
+The extension never imports Go code. All it knows about the server is the
+JSON it gets back, so the shape of that JSON is a promise, written down in
+`internal/server/openapi.yaml`. If a Go field is renamed, the extension
+silently shows nothing. The contract test exists to make that a failing
+test instead of a blank panel.
+
+**Five endpoints.**
+
+- `/history`: the sample's releases and the verdict of each consecutive
+  pair so far.
+- `/history/stored`: every pair of one module that has a report on disk
+  (section 5), with its changes and totals per step. It reads files only,
+  so it is fast and works for any module the CLI or the study analysed.
+  The pairs need not be consecutive (a `diff` of v1.0.0 against v1.5.0 is
+  stored too), so its totals describe "what is stored", not the full
+  release history.
+- `/diff`: one pair, analysed on first request.
+- `/impact`: section 8 over HTTP. Because it reads a folder on your disk
+  and runs `go list` there, a web page must not be able to point it
+  anywhere: the folder must be absolute and inside a directory given to
+  `serve -projects`. Symlinks are resolved on both sides first, so a link
+  inside an allowed folder that points outside is refused.
+- `/health` and `/openapi.yaml`.
+
+**What the schema says.** Each object lists its fields, which of them are
+required, and sets `additionalProperties: false` (no other fields
+allowed). Enumerations list every value a field can take (verdicts, steps,
+error codes). A separate test walks the file and fails if any object
+schema leaves `additionalProperties` out, so the strictness cannot quietly
+go away.
+
+**How a response is checked.** Think of a form with a list of boxes: for
+every request in the test table the test finds the documented response for
+that path and status, and checks the body box by box. Is it the right type
+(object, array, string, whole number, true/false)? Is every required box
+filled? Is there a box the form does not have? Is the value one of the
+allowed ones? Numbers are kept exactly as sent, so `2.5` cannot pass as a
+whole number. Then two coverage checks: every documented (path, status)
+pair must have been produced by some request, and the server's route list
+and the file's path list must be the same set.
+
+**Does it catch anything?** Each kind of drift was introduced on purpose
+and the test failed with the field path: renaming `from_store`
+(`required field "from_store" is missing` and `field "stored" is not in
+the schema`), adding a field to `/health`, sending `null` changes,
+answering 500 instead of 422, and renaming the `store_off` error code.
+
+**What it does not check.** It checks shapes, not meanings: a handler that
+returns the right fields with wrong numbers passes. The numbers are
+checked by the handler tests (the impact fixture's four lines, the stored
+pair counts worked out by hand) and by the measurements in the README. The
+validator understands only the parts of OpenAPI the file uses (`type`,
+`required`, `properties`, `additionalProperties`, `items`, `enum`,
+`nullable`, `format: date-time`).
