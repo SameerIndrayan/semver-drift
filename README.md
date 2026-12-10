@@ -10,8 +10,10 @@ and the verdicts are checked against 40 hand-labelled pairs (`agree`).
 `usage` lists every dependency symbol a project references, with file and
 line, and `impact` matches that list against the diff of a proposed
 upgrade. `cmd/warnings` measures, on 196 real upgrades, how many raw diff
-warnings that removes and which compiler errors it misses. The fuller
-compile-based evaluation is planned in [docs/ROADMAP.md](docs/ROADMAP.md).
+warnings that removes and which compiler errors it misses. `cmd/eval`
+applies 93 `go get` upgrades to 17 pinned open-source projects and gives
+the precision and recall of `impact` against `go build`. Remaining stages
+are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Problem
 
@@ -26,8 +28,8 @@ semver-drift is built to answer two questions:
 1. How often do minor and patch releases of a fixed, documented sample of Go
    modules make incompatible API changes?
 2. For your own `go.mod`, does a proposed upgrade touch a symbol your code
-   actually uses? (the first half, listing the symbols a project uses, is
-   done; intersecting it with a diff is planned)
+   actually uses, and does the compiler agree? (`usage`, `impact`, and
+   `cmd/eval` for the check against `go build`)
 
 ## Approach
 
@@ -82,6 +84,11 @@ semver-drift is built to answer two questions:
   `go build` before and after, compiler error lines against `impact`'s
   lines. It reports raw vs matched warnings and the breaks matching
   misses (Results below).
+- `cmd/eval` checks `impact` against the compiler on 17 pinned
+  open-source projects (helm, caddy, controller-runtime, ...): each
+  upgrade is applied with `go get` in a temp copy, built with `go build`,
+  and scored as precision and recall per line and per upgrade, with every
+  wrong case listed (Results below).
 - Details a data science student can follow: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 
 ## Architecture
@@ -142,6 +149,7 @@ flowchart LR
 | `internal/surface` | Loads the importable packages of a release (skips `internal/`, `vendor/`, `main`) |
 | `internal/usage` | Every dependency symbol a module references, with file:line:col; promoted fields and methods, method values, generic instances and aliases resolved to the defining symbol |
 | `internal/impact` | Intersects usage with the incompatible changes of an upgrade (same symbol, member of a changed type, removed package, interface that gained a method); required version and replace from `go.mod` |
+| `internal/eval` | Pinned consumers, upgrade targets, scoring `impact` lines against compiler errors on the same statement, precision and recall with Wilson intervals |
 | `internal/warnings` | Real upgrades from consecutive consumer `go.mod` files, `go build` error parsing, scoring `impact` lines against compiler lines, the raw vs matched tally |
 | `internal/drift` | Runs apidiff, classifies each change, decides compatible / breaking / unknown |
 | `internal/versions` | Semver ordering, pre-release and pseudo-version filtering, retractions, step labels |
@@ -429,6 +437,105 @@ raw diff noise comes from: 235 incompatible changes for one x/net
 upgrade in prometheus/common, 133 for one grpc upgrade in etcd's api
 module, none used.
 
+### Precision and recall against the compiler
+
+Produced on 2026-12-10 (same machine, Go 1.23.4) by
+
+```
+GOMODCACHE=$PWD/.cache/gomod GOCACHE=$PWD/.cache/gobuild \
+  go run ./cmd/eval -cache .cache -jobs 8 -fresh
+```
+
+(`make eval` is the same without `-fresh`; 1 min 37 s with a warm module
+cache, about 9 min on the first run). Full output with every case:
+[data/results/eval.md](data/results/eval.md) and `eval.json`. Method:
+[docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md), section 12.
+
+The consumers are 17 open-source Go projects, each pinned at its newest
+release published before 2024-07-01 ([data/eval/consumers.json](data/eval/consumers.json)):
+caddy, delve, task, go-containerregistry, ko, grpc-gateway, yq,
+alertmanager, node_exporter, viper, stern, bbolt, helm, kube-state-metrics,
+controller-runtime, kind and metrics-server. An upgrade is every direct
+requirement that is a sample module with a newer release, moved with
+`go get` to the newest release the local Go can apply (6 tried, newest
+first). Each project is copied into a temp dir, built with `go build ./...`
+(linux/amd64, cgo off, no tests, no `go generate`), the upgrade applied,
+and built again. The prediction is `impact` on every module the upgrade
+moved that the project's code references, because `go get` moves
+dependencies together.
+
+93 upgrades, 88 measured (5 had a diff that could not be made: 4
+OpenTelemetry releases and one go-systemd release do not type-check on
+their own). 5 upgrades broke the build, all in the projects' own code.
+
+| per upgrade | build fails | builds |
+|---|---:|---:|
+| `impact` warns | 5 | 6 |
+| `impact` silent | 0 | 77 |
+| raw diff warns | 5 | 38 |
+| raw diff silent | 0 | 45 |
+
+- `impact`: precision 5 of 11, 45.5% (95% CI 21.3%-72.0%); recall 5 of 5,
+  100% (95% CI 56.6%-100%).
+- Raw diff (any incompatible change in a moved module the project uses):
+  precision 5 of 43, 11.6% (95% CI 5.1%-24.5%); recall 5 of 5.
+
+Per line, over the builds that reached type checking: `impact` reported 80
+lines, 1 of them broke, and the compiler rejected 1 line of the projects'
+own code, which was reported. Precision 1 of 80, 1.2% (95% CI 0.2%-6.7%),
+recall 1 of 1 (95% CI 20.7%-100%). 4 more upgrades stopped at an import
+the compiler could not resolve, before any type checking, so their 118
+reported lines were never compiled and are left out of the line counts.
+
+The 5 breaks, checked by hand:
+
+- caddy v2.8.4, cel-go v0.20.1 -> v0.31.0: `interpreter.NewCall` now takes
+  `[]InterpretableV2`. `impact` reported `celmatcher.go:481` (the
+  `NewCall(` line); the compiler rejected the argument on line 483 of the
+  same call. Counted as hit by the same-statement rule; an exact line
+  match would have scored it as one false positive and one miss.
+- alertmanager v0.27.0 and node_exporter v1.8.1, each with client_golang
+  v1.23.2 and with prometheus/common v0.66.1 (4 upgrades; the client_golang
+  one pulls prometheus/common up too): common removed the packages
+  `promlog` and `promlog/flag`. `impact` warned for all four with
+  "package removed", on the lines that use `promlog`. The compiler stops
+  at the import lines (`cmd/alertmanager/main.go:38-39`,
+  `node_exporter.go:26-27`), which `impact` does not report because an
+  import is not a symbol reference. common v0.66.1 has a `promslog`
+  package in its place.
+
+Every wrong upgrade (warned, still builds), checked by hand against the
+diff and the source:
+
+| project | upgrade | lines | why it still compiles |
+|---|---|---:|---|
+| caddy v2.8.4 | client_golang v1.19.1 -> v1.23.2 | 3 | `promhttp.HandlerOpts` stopped being comparable; caddy only builds the struct |
+| grpc-gateway v2.20.0 | grpc v1.64.0 -> v1.75.1 | 31 | the move pulls protobuf up: `protoimpl.MaxVersion` changed value (34 to 36), named by 29 generated `.pb.go` files; `HealthClient` gained `List`, grpc-gateway only calls a client |
+| grpc-gateway v2.20.0 | protobuf v1.34.1 -> v1.36.12 | 29 | the same `MaxVersion` value change |
+| kube-state-metrics v2.12.0 | client_golang v1.19.0 -> v1.23.2 | 1 | `HandlerOpts` comparability |
+| kube-state-metrics v2.12.0 | prometheus/common v0.51.1 -> v0.66.1 | 1 | the move pulls client_golang up, same `HandlerOpts` line |
+| controller-runtime v0.18.4 | client_golang v1.16.0 -> v1.23.2 | 2 | `HandlerOpts` comparability |
+
+No upgrade broke while `impact` was silent. The 79 false positive lines:
+58 `MaxVersion` (29 lines in 2 upgrades), 7 `HandlerOpts`, 12 in caddy's
+cel-go upgrade (6 calls to `NewGlobalMacro`/`NewGlobalVarArgMacro`, which
+gained a variadic parameter that old calls still satisfy; 5 lines naming
+`cel.Program` or `parser.ExprHelper`, interfaces that gained methods caddy
+never implements; 1 `call.Args()` whose element type changed but which
+caddy only type-asserts) and 2 `HealthClient`. The line list is in
+[data/results/eval.md](data/results/eval.md). These are the same
+over-warning kinds the hand labels found (constant values, interface
+methods callers do not implement), plus "lost comparability" and "gained
+a variadic parameter", which break only rare uses.
+
+What this says: with 5 real breaks the recall interval is wide (56.6% to
+100%), so "no misses" is weak evidence. Per upgrade, `impact` cut the raw
+diff's 38 false alarms to 6. Without two of apidiff's rules (a constant
+changing value, a struct losing comparability) 5 of those 6 would be
+silent and the 5 breaks would still be warned. Per line it is
+noisy, because one changed constant named in every generated file turns
+into dozens of lines.
+
 ## How to run
 
 Requirements: Go 1.23 or later, Node 20 or later (only for the extension
@@ -487,6 +594,11 @@ go run ./cmd/bench -real    # real modules
 # -jobs, -limit; finished cases are kept so a rerun resumes, -fresh
 # measures again)
 make warnings
+
+# impact against go build on the pinned projects in data/eval/consumers.json:
+# go get each upgrade in a temp copy, build before and after (needs network;
+# -candidates, -jobs, -limit; finished upgrades are kept, -fresh measures again)
+make eval
 
 # agreement of the study verdicts with data/labels.csv (offline);
 # -draw prints the seeded pairs to label
@@ -562,6 +674,13 @@ to load its diff.
   of their repository, and when a dependency package fails to compile,
   the consumer packages that import it are not compiled, so their errors
   are not counted.
+- The evaluation has only 5 real breaks among 88 upgrades, so recall has a
+  wide interval. It matches a compiler error to a reported line when both
+  sit in the same statement; a removed package fails at the import line,
+  which `impact` never reports, and a build that stops at an import says
+  nothing about the other lines. Consumers are 17 hand-picked projects,
+  not a random sample, and upgrades go to the newest release Go 1.23.4
+  can apply, not the newest release.
 
 ## Licence
 

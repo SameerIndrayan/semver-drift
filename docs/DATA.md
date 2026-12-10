@@ -59,6 +59,17 @@ symbols changed. No consumer or dependency source is committed; error
 messages quote at most one line of code each, and file paths are made
 relative to the module or the module cache.
 
+### Evaluation (`data/eval/consumers.json`, `data/results/eval.*`)
+
+`consumers.json` pins 17 open-source projects at a release, with the
+publication time the proxy reports (rule: newest release before
+2024-07-01, projects picked by hand, see docs/HOW_IT_WORKS.md section 12).
+`cmd/eval` writes the results: per upgrade the versions `go get` selected,
+every module it moved, the incompatible-change counts, the reported lines
+with the changed symbols, and the compiler error lines. No project or
+dependency source is committed; error messages quote at most one line,
+and paths are relative to the project or the module cache.
+
 ## Real fixtures
 
 - `internal/versions/testdata/proxy/` - unchanged proxy version lists and

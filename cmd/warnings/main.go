@@ -7,16 +7,13 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -37,10 +34,6 @@ import (
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
-
-// buildEnv locks the go command down the same way surface does: no cgo, no toolchain download, no workspace
-// and builds for linux, the platform kubernetes and so most of the sample targets
-var buildEnv = []string{"CGO_ENABLED=0", "GOTOOLCHAIN=local", "GOFLAGS=-mod=mod", "GOWORK=off", "GOOS=linux", "GOARCH=amd64"}
 
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("warnings", flag.ContinueOnError)
@@ -68,7 +61,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "warnings:", err)
 		return 2
 	}
-	for _, kv := range buildEnv {
+	for _, kv := range warnings.BuildEnv {
 		k, v, _ := strings.Cut(kv, "=")
 		os.Setenv(k, v) // the dependency diffs load packages too, they must see the same platform as the build
 	}
@@ -276,13 +269,13 @@ func (m *measurer) measureNow(ctx context.Context, c warnings.Case) warnings.Res
 	dir := filepath.Join(m.work, keyName(c))
 	os.RemoveAll(dir)
 	defer os.RemoveAll(dir)
-	if err := copyTree(src, dir); err != nil {
+	if err := warnings.CopyTree(src, dir); err != nil {
 		return errResult(warnings.StatusError, "copy: %v", err)
 	}
 
-	sel, err := goCmd(ctx, dir, "list", "-m", "-f", "{{.Version}}", c.Module)
+	sel, err := warnings.GoCmd(ctx, dir, "list", "-m", "-f", "{{.Version}}", c.Module)
 	if err != nil {
-		return errResult(warnings.StatusBaseline, "go list -m: %s", short(sel))
+		return errResult(warnings.StatusBaseline, "go list -m: %s", warnings.Short(sel))
 	}
 	selected := strings.TrimSpace(sel)
 	if semver.Compare(selected, c.To) >= 0 {
@@ -290,18 +283,18 @@ func (m *measurer) measureNow(ctx context.Context, c warnings.Case) warnings.Res
 		r.Selected = selected
 		return r
 	}
-	before, err := goCmd(ctx, dir, "list", "-m", "all")
+	before, err := warnings.GoCmd(ctx, dir, "list", "-m", "all")
 	if err != nil {
-		return errResult(warnings.StatusBaseline, "go list -m all: %s", short(before))
+		return errResult(warnings.StatusBaseline, "go list -m all: %s", warnings.Short(before))
 	}
-	if out, err := goCmd(ctx, dir, "build", "-gcflags=-e", "./..."); err != nil {
+	if out, err := warnings.GoCmd(ctx, dir, "build", "-gcflags=-e", "./..."); err != nil {
 		errs, other := warnings.ParseBuild(out, dir, m.modcache)
 		if len(errs) > 0 || len(warnings.GoProblems(other)) > 0 {
-			return errResult(warnings.StatusBaseline, "go build: %s", short(out))
+			return errResult(warnings.StatusBaseline, "go build: %s", warnings.Short(out))
 		}
 		// only link errors, every package compiled, which is all this measures
 	}
-	use, err := usage.Load(dir, usage.Options{Env: buildEnv})
+	use, err := usage.Load(dir, usage.Options{Env: warnings.BuildEnv})
 	if err != nil {
 		return errResult(warnings.StatusError, "usage: %v", err)
 	}
@@ -310,112 +303,34 @@ func (m *measurer) measureNow(ctx context.Context, c warnings.Case) warnings.Res
 		return errResult(warnings.StatusError, "diff: %v", err)
 	}
 	if d.Status == drift.StatusUnknown {
-		r := errResult(warnings.StatusUnknown, "%s", short(strings.Join(d.Errors, "\n")))
+		r := errResult(warnings.StatusUnknown, "%s", warnings.Short(strings.Join(d.Errors, "\n")))
 		r.Selected = selected
 		return r
 	}
 	rep := impact.Build(use, d)
 
-	if out, err := goCmd(ctx, dir, "mod", "edit", "-require="+c.Module+"@"+c.To); err != nil {
-		return errResult(warnings.StatusError, "go mod edit: %s", short(out))
+	if out, err := warnings.GoCmd(ctx, dir, "mod", "edit", "-require="+c.Module+"@"+c.To); err != nil {
+		return errResult(warnings.StatusError, "go mod edit: %s", warnings.Short(out))
 	}
-	after, err := goCmd(ctx, dir, "list", "-m", "all")
+	after, err := warnings.GoCmd(ctx, dir, "list", "-m", "all")
 	if err != nil {
-		r := errResult(warnings.StatusUnresolved, "go list -m all: %s", short(after))
+		r := errResult(warnings.StatusUnresolved, "go list -m all: %s", warnings.Short(after))
 		r.Selected = selected
 		return r
 	}
-	out, buildErr := goCmd(ctx, dir, "build", "-gcflags=-e", "./...")
+	out, buildErr := warnings.GoCmd(ctx, dir, "build", "-gcflags=-e", "./...")
 	errs, other := warnings.ParseBuild(out, dir, m.modcache)
 	if buildErr != nil && len(errs) == 0 && len(warnings.GoProblems(other)) > 0 {
-		r := errResult(warnings.StatusUnresolved, "go build: %s", short(strings.Join(warnings.GoProblems(other), "\n")))
+		r := errResult(warnings.StatusUnresolved, "go build: %s", warnings.Short(strings.Join(warnings.GoProblems(other), "\n")))
 		r.Selected = selected
 		return r
 	}
 	r := warnings.Score(rep, errs)
 	r.Status = warnings.StatusMeasured
 	r.Selected = selected
-	r.Moved = moved(before, after, c.Module)
+	r.Moved = warnings.Moved(before, after, c.Module)
 	if len(use.Errors) > 0 {
-		r.Note = "usage: " + short(strings.Join(use.Errors, "\n"))
+		r.Note = "usage: " + warnings.Short(strings.Join(use.Errors, "\n"))
 	}
 	return r
-}
-
-// goCmd runs the go command in dir with the locked down environment, stdout and stderr together
-func goCmd(ctx context.Context, dir string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), buildEnv...)
-	out, err := cmd.CombinedOutput()
-	return string(out), err
-}
-
-// moved lists the modules other than mod whose selected version the upgrade changed
-func moved(before, after, mod string) []string {
-	parse := func(s string) map[string]string {
-		m := map[string]string{}
-		for _, line := range strings.Split(s, "\n") {
-			f := strings.Fields(line)
-			if len(f) >= 2 && !strings.HasPrefix(f[0], "go:") {
-				m[f[0]] = f[1]
-			}
-		}
-		return m
-	}
-	b, a := parse(before), parse(after)
-	var out []string
-	for p, v := range a {
-		if p != mod && b[p] != v {
-			was := b[p]
-			if was == "" {
-				was = "none" // newly in the graph
-			}
-			out = append(out, p+"@"+was+".."+v)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-// short keeps the first lines of a long go error, enough to read the reason
-func short(s string) string {
-	var keep []string
-	for _, l := range strings.Split(strings.TrimSpace(s), "\n") {
-		if strings.HasPrefix(l, "go: downloading") || strings.TrimSpace(l) == "" {
-			continue
-		}
-		keep = append(keep, l)
-		if len(keep) == 3 {
-			break
-		}
-	}
-	return strings.Join(keep, " / ")
-}
-
-// copyTree copies the extracted consumer so go mod edit and go build can write to it, the extraction stays clean
-func copyTree(src, dst string) error {
-	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(src, p)
-		if err != nil {
-			return err
-		}
-		to := filepath.Join(dst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(to, 0o755)
-		}
-		if !d.Type().IsRegular() {
-			return errors.New("not a regular file: " + rel) // extraction rejects links, this should not happen
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(to, b, 0o644)
-	})
 }
