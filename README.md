@@ -129,21 +129,36 @@ flowchart LR
     D[api.deps.dev v3<br/>publish times, licences]
     S[sum.golang.org<br/>signed go.sum records]
   end
-  subgraph go[Go: semver-drift]
+  subgraph core[Go: one release pair]
     PX[proxy<br/>cache, retry, backoff]
     FE[fetch<br/>safe zip extraction]
     SC[sumcheck<br/>checksum database client]
     SU[surface<br/>go/packages + go/types]
     DR[drift<br/>apidiff + classification]
     VE[versions<br/>semver steps, retractions]
-    SA[sample<br/>selection rule, history]
     AN[analyze<br/>one release pair]
-    HI[history<br/>every pair of a module]
     ST[store<br/>one JSON report per pair]
-    SV[server<br/>loopback REST API]
+  end
+  subgraph proj[Go: your project]
     UG[usage<br/>symbols your module uses]
     IM[impact<br/>used symbols that break]
+  end
+  subgraph meas[Go: measurements]
+    SA[sample<br/>selection rule, history]
+    HI[history<br/>every pair of a module]
+    STU[study<br/>verdicts over the sample, Wilson]
+    AG[agree<br/>hand labels, kappa]
+    WA[warnings<br/>raw vs matched, go build]
+    EV[eval<br/>go get on pinned projects,<br/>precision and recall]
+  end
+  subgraph out[Go: output and serving]
+    RE[report<br/>text and JSON]
+    SV[server<br/>loopback REST API]
     CLI[cmd/semver-drift<br/>diff, history, usage, impact, serve]
+    CMD[cmd/study, cmd/agree,<br/>cmd/warnings, cmd/eval]
+  end
+  subgraph tests[Go: offline tests]
+    TP[testproxy<br/>fixture dirs as a module proxy]
   end
   subgraph js[JavaScript: extension]
     BG[background.js<br/>toolbar button opens the panel]
@@ -157,15 +172,19 @@ flowchart LR
   PX --> SA --> VE
   AN --> PX & SC & FE & SU & DR
   AN <--> ST
-  SV --> ST
-  CLI --> AN
-  CLI --> UG
-  CLI --> IM
   IM --> UG & DR
-  CLI --> HI --> AN
+  HI --> AN
   HI --> SA
-  CLI --> SV --> AN
+  STU --> HI
+  AG -->|data/labels.csv| STU
+  WA --> IM
+  EV --> IM & WA & STU
+  CLI --> AN & HI & UG & IM & SV & RE
+  CMD --> STU & AG & WA & EV & RE
+  CMD --> ST
+  SV --> AN & HI & IM & ST
   SA -->|data/sample/releases.json| SV
+  TP -.->|stands in for P in tests and cmd/bench| PX
   SP -->|GET /api/v1/history, /diff| SV
   BG --> SP
 ```
@@ -186,7 +205,9 @@ flowchart LR
 | `internal/analyze` | Download, extract, load and diff for one pair; reads the store first and writes the result after; safe to call from several goroutines (one lock per release) |
 | `internal/history` | Every consecutive pair of one module with a job limit, in release order, with totals per verdict and per step |
 | `internal/report` | Text and JSON output for one pair and for a module timeline |
+| `internal/study` | Every pair of every sample module with a job limit, verdict counts per step (v1+ patch, v1+ minor, v0), breaking share with Wilson interval and the bounds if unknowns went either way, unknown reasons |
 | `internal/agree` | Seeded draw of pairs to label, labels CSV, 2x2 table, agreement with Wilson interval, Cohen's kappa, disagreement list |
+| `internal/testproxy` | Serves fixture directories as a module proxy (and a checksum database) on `httptest`, so the download, extract, load and diff path runs offline in tests and in `cmd/bench` |
 | `internal/store` | One JSON file per pair, keyed `module@old..new`, case-escaped paths, atomic rename on write, corrupt or stale files rejected |
 | `internal/server` | `GET /api/v1/health`, `/history`, `/history/stored`, `/diff`, `/impact`, `/openapi.yaml`; loopback only, Host and Origin checks, impact only inside `-projects` dirs; contract tests validate every response against `openapi.yaml` |
 | `extension/` | Manifest V3 side panel, no framework: follows the active pkg.go.dev tab, picks a release, groups its removed and changed symbols by package; logic tested with `node:test` on saved API responses |
