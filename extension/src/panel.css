@@ -1,4 +1,0 @@
-.semver-drift-panel { border: 1px solid #ccc; border-radius: 4px; padding: 8px 12px; margin: 12px 0; font-size: 14px; }
-.semver-drift-panel h2 { font-size: 15px; margin: 0 0 4px; }
-.semver-drift-panel circle { cursor: pointer; }
-.semver-drift-panel .sd-detail { white-space: pre-wrap; font-family: monospace; font-size: 12px; margin-top: 6px; }

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>semver-drift</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <h1>semver-drift</h1>
+  <p id="module" class="sd-module"></p>
+  <p id="status" class="sd-status">Open a module page on pkg.go.dev.</p>
+  <div id="timeline" class="sd-timeline"></div>
+  <p id="legend" class="sd-legend" hidden>
+    <span class="dot compatible"></span>compatible
+    <span class="dot breaking"></span>breaking
+    <span class="dot unknown"></span>unknown
+    <span class="dot open"></span>not analysed
+  </p>
+  <label id="pick-label" hidden>Release <select id="pick"></select></label>
+  <section id="detail" class="sd-detail"></section>
+  <script src="logic.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+body { font: 13px/1.4 system-ui, sans-serif; margin: 10px; color: #202124; }
+h1 { font-size: 15px; margin: 0 0 6px; }
+.sd-module { font-weight: 600; margin: 0 0 4px; word-break: break-all; }
+.sd-status { margin: 0 0 8px; }
+.sd-timeline circle[data-version] { cursor: pointer; }
+.sd-legend { font-size: 11px; color: #555; margin: 2px 0 8px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid #666; margin: 0 3px 0 8px; vertical-align: -1px; }
+.dot.compatible { background: #2e7d32; }
+.dot.breaking { background: #c62828; }
+.dot.unknown { background: #9e9e9e; }
+.dot.open { background: #fff; }
+#pick { max-width: 100%; }
+.sd-detail h2 { font-size: 14px; margin: 12px 0 4px; }
+.sd-detail h3 { font-size: 13px; margin: 10px 0 2px; font-family: ui-monospace, monospace; word-break: break-all; }
+.sd-detail ul { margin: 0; padding-left: 16px; }
+.sd-detail li { font-family: ui-monospace, monospace; font-size: 12px; }
+.sd-detail .compat { color: #555; }
+.sd-detail .tag { font-family: system-ui, sans-serif; font-size: 11px; color: #555; }
+.sd-detail .errors { color: #c62828; white-space: pre-wrap; }

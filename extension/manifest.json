@@ -1,16 +1,12 @@
 {
   "manifest_version": 3,
   "name": "semver-drift",
-  "version": "0.1.0",
-  "description": "Shows a Go module's release-by-release API break history on pkg.go.dev, read from a local semver-drift server.",
+  "version": "0.2.0",
+  "description": "Shows a Go module's release-by-release API break history beside its pkg.go.dev page, read from a local semver-drift server.",
+  "minimum_chrome_version": "116",
   "background": { "service_worker": "src/background.js" },
-  "host_permissions": ["http://127.0.0.1:7070/*"],
-  "content_scripts": [
-    {
-      "matches": ["https://pkg.go.dev/*"],
-      "js": ["src/logic.js", "src/content.js"],
-      "css": ["src/panel.css"],
-      "run_at": "document_idle"
-    }
-  ]
+  "action": { "default_title": "semver-drift: open the side panel" },
+  "side_panel": { "default_path": "src/sidepanel.html" },
+  "permissions": ["sidePanel"],
+  "host_permissions": ["http://127.0.0.1:7070/*", "https://pkg.go.dev/*"]
 }
