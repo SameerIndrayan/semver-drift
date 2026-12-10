@@ -363,3 +363,48 @@ func TestFixtureAgainstCompiler(t *testing.T) {
 		t.Errorf("same line rule: tp %d fp %d fn %+v, want 3 1 [line 16]", len(strict.TP), len(strict.FP), strict.FN)
 	}
 }
+
+func TestStoppedAtLoad(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"cannot find module providing package github.com/prometheus/common/promlog: module lookup disabled by GOPROXY=off": true, // real line from the node_exporter run
+		"no required module provides package ex.com/gone; to add it:":                                                      true,
+		"missing go.sum entry for module providing package ex.com/x (imported by ex.com/c)":                                true,
+		"undefined: meter.Max":                        false,
+		"not enough arguments in call to meter.Parse": false,
+	} {
+		if got := LoadError(msg); got != want {
+			t.Errorf("LoadError(%q) = %v want %v", msg, got, want)
+		}
+	}
+	reps := []*impact.Report{rep("ex.com/common", 2, []impact.Hit{
+		hit("main.go", 40, "ex.com/common/promlog", ""), // use of the removed package
+		hit("collector/x.go", 9, "ex.com/procfs", "Host.Name"),
+	}, 0)}
+	errs := []warnings.BuildError{{File: "main.go", Line: 26, Col: 2, Msg: "cannot find module providing package ex.com/common/promlog: module lookup disabled by GOPROXY=off"}}
+	r := Score(reps, errs, nil)
+	r.Status = StatusMeasured
+	if !r.Stopped || !r.Failed() || !r.Warned() {
+		t.Fatalf("stopped %v failed %v warned %v, want all true", r.Stopped, r.Failed(), r.Warned())
+	}
+	ok := Result{Status: StatusMeasured, Predicted: make([]Line, 1), FP: make([]Line, 1)}
+	s := Tally([]Result{r, ok})
+	// the stopped build counts per upgrade (warned, fails) but its 2 reported lines and 1 import error stay out of the line table
+	if s.Stopped != 1 || s.StoppedPredicted != 2 || s.Lines.FP != 1 || s.Lines.FN != 0 || s.Lines.TP != 0 {
+		t.Errorf("stopped %d predicted %d lines %+v", s.Stopped, s.StoppedPredicted, s.Lines)
+	}
+	if s.Build.TP != 1 || s.Build.FP != 1 {
+		t.Errorf("build %+v, want tp 1 fp 1", s.Build)
+	}
+	var b strings.Builder
+	if err := Markdown(&b, &Output{Summary: s, Results: []Result{{Upgrade: Upgrade{Consumer: "ex.com/c", Version: "v1.0.0", Module: "ex.com/common"}, To: "v0.66.1", Status: StatusMeasured, Stopped: true, Predicted: r.Predicted, Errors: errs, ErrLines: 1, Diffs: r.Diffs}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Left out of the line counts: 1 upgrades whose build stopped at an import",
+		"- ex.com/c v1.0.0, ex.com/common..v0.66.1: `main.go:26:2` cannot find module providing package ex.com/common/promlog",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q in\n%s", want, b.String())
+		}
+	}
+}

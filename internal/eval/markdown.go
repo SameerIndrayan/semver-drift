@@ -33,6 +33,9 @@ func Markdown(w io.Writer, o *Output) error {
 	b.WriteString("| | compiler error | compiles |\n|---|---:|---:|\n")
 	fmt.Fprintf(&b, "| reported | %d | %d |\n| not reported | %d | - |\n", l.TP, l.FP, l.FN)
 	fmt.Fprintf(&b, "\n- Precision: %s\n- Recall: %s\n", rateText(l.Precision), rateText(l.Recall))
+	if s.Stopped > 0 {
+		fmt.Fprintf(&b, "\nLeft out of the line counts: %d upgrades whose build stopped at an import it could not resolve, before any type checking (%d reported lines in them were never compiled). They count in the upgrade table.\n", s.Stopped, s.StoppedPredicted)
+	}
 
 	b.WriteString("\nUpgrades (impact reports at least one line, against go build failing):\n\n")
 	b.WriteString("| prediction | build fails anywhere | builds | own code fails | own code builds |\n|---|---:|---:|---:|---:|\n")
@@ -81,8 +84,16 @@ func Markdown(w io.Writer, o *Output) error {
 		b.WriteString("- none\n")
 	}
 
-	var fps, fns, tps []string
+	var fps, fns, tps, stopped []string
 	for _, r := range rows {
+		if r.Stopped {
+			for _, e := range r.Errors {
+				if LoadError(e.Msg) && !e.Outside {
+					stopped = append(stopped, fmt.Sprintf("- %s %s, %s..%s: `%s:%d:%d` %s (%d lines reported in this upgrade, none compiled)", r.Consumer, r.Version, r.Module, r.To, e.File, e.Line, e.Col, oneLine(e.Msg), len(r.Predicted)))
+				}
+			}
+			continue // its lines are not scored
+		}
 		for _, l := range r.TP {
 			tps = append(tps, fmt.Sprintf("- %s %s, %s..%s: `%s:%d` %s", r.Consumer, r.Version, r.Module, r.To, l.File, l.Line, oneLine(strings.Join(l.Symbols, "; "))))
 		}
@@ -100,6 +111,9 @@ func Markdown(w io.Writer, o *Output) error {
 			return
 		}
 		b.WriteString(strings.Join(xs, "\n") + "\n")
+	}
+	if len(stopped) > 0 {
+		section("Builds that stopped at an import (not scored per line)", stopped)
 	}
 	section("Reported lines that broke (true positives)", tps)
 	section("Reported lines that still compile (false positives)", fps)

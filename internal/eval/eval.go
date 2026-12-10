@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 
 	"github.com/SameerIndrayan/semver-drift/internal/impact"
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
@@ -133,11 +134,12 @@ type Result struct {
 
 	Predicted []Line                `json:"predicted,omitempty"` // lines impact reports
 	TP        []Line                `json:"true_positive,omitempty"`
-	FP        []Line                `json:"false_positive,omitempty"` // reported, still compiles
-	FN        []warnings.BuildError `json:"false_negative,omitempty"` // first error of each own code error line nothing reported
-	ErrLines  int                   `json:"error_lines"`              // distinct own code lines with an error
-	Spanned   int                   `json:"spanned,omitempty"`        // error lines matched on another line of a reported statement
-	Outside   int                   `json:"outside_errors"`           // errors in files of other modules
+	FP        []Line                `json:"false_positive,omitempty"`  // reported, still compiles
+	FN        []warnings.BuildError `json:"false_negative,omitempty"`  // first error of each own code error line nothing reported
+	ErrLines  int                   `json:"error_lines"`               // distinct own code lines with an error
+	Spanned   int                   `json:"spanned,omitempty"`         // error lines matched on another line of a reported statement
+	Stopped   bool                  `json:"stopped_at_load,omitempty"` // go build stopped at an import it could not resolve, nothing was type-checked
+	Outside   int                   `json:"outside_errors"`            // errors in files of other modules
 }
 
 // Raw is the number of incompatible changes over the moved modules, what a raw diff warns about
@@ -196,6 +198,11 @@ func Score(reps []*impact.Report, errs []warnings.BuildError, span SpanFunc) Res
 		return a.Line < b.Line
 	})
 	r.Errors = errs
+	for _, e := range errs {
+		if LoadError(e.Msg) {
+			r.Stopped = true // the other lines were never compiled, so they say nothing either way
+		}
+	}
 	broken := map[string]bool{}
 	hitSpan := make([]bool, len(r.Predicted))
 	for _, e := range errs {
@@ -232,6 +239,16 @@ func Score(reps []*impact.Report, errs []warnings.BuildError, span SpanFunc) Res
 		}
 	}
 	return r
+}
+
+// LoadError is true for go build errors about finding a package, the build stops there before any type checking
+func LoadError(msg string) bool {
+	for _, k := range []string{"cannot find module providing package", "no required module provides package", "missing go.sum entry", "is not in std"} {
+		if strings.Contains(msg, k) {
+			return true
+		}
+	}
+	return false
 }
 
 func contains(xs []string, x string) bool {
@@ -298,10 +315,12 @@ type Summary struct {
 	Reasons   map[string]int `json:"reasons"` // "status: reason" for upgrades not measured
 	Measured  int            `json:"measured"`
 
-	Lines    Confusion `json:"lines"`     // own code lines: reported vs has a compiler error, no tn
-	Build    Confusion `json:"build"`     // upgrades: impact warns vs go build fails anywhere
-	OwnCode  Confusion `json:"own_code"`  // upgrades: impact warns vs the consumer's own code fails
-	RawBuild Confusion `json:"raw_build"` // upgrades: the raw diff has a change vs go build fails anywhere
+	Lines            Confusion `json:"lines"`                   // own code lines: reported vs has a compiler error, no tn, builds stopped at load left out
+	Stopped          int       `json:"stopped"`                 // measured upgrades whose build stopped at an unresolvable import
+	StoppedPredicted int       `json:"stopped_predicted_lines"` // lines reported in those, never type-checked
+	Build            Confusion `json:"build"`                   // upgrades: impact warns vs go build fails anywhere
+	OwnCode          Confusion `json:"own_code"`                // upgrades: impact warns vs the consumer's own code fails
+	RawBuild         Confusion `json:"raw_build"`               // upgrades: the raw diff has a change vs go build fails anywhere
 }
 
 // Tally sums the results, only measured upgrades count
@@ -317,9 +336,14 @@ func Tally(rs []Result) Summary {
 		}
 		s.Measured++
 		cons[r.Consumer] = true
-		s.Lines.TP += len(r.TP)
-		s.Lines.FP += len(r.FP)
-		s.Lines.FN += len(r.FN)
+		if r.Stopped {
+			s.Stopped++
+			s.StoppedPredicted += len(r.Predicted)
+		} else {
+			s.Lines.TP += len(r.TP)
+			s.Lines.FP += len(r.FP)
+			s.Lines.FN += len(r.FN)
+		}
 		s.Build.add(r.Warned(), r.Failed())
 		s.OwnCode.add(r.Warned(), r.ErrLines > 0)
 		s.RawBuild.add(r.Raw() > 0, r.Failed())
