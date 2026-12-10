@@ -6,9 +6,10 @@ incompatible API changes between releases of Go modules.
 Status: foundation (v0.1, unreleased). The download, extraction, type-check
 and diff path works end to end on real modules, for one pair (`diff`) or
 for every release of one module (`history`) or the whole sample (`study`),
-and the verdicts are checked against 40 hand-labelled pairs (`agree`);
-usage matching and the compile-based evaluation are planned in
-[docs/ROADMAP.md](docs/ROADMAP.md).
+and the verdicts are checked against 40 hand-labelled pairs (`agree`).
+`usage` lists every dependency symbol a project references, with file and
+line. Matching that list against a diff (`impact`) and the compile-based
+evaluation are planned in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Problem
 
@@ -23,7 +24,8 @@ semver-drift is built to answer two questions:
 1. How often do minor and patch releases of a fixed, documented sample of Go
    modules make incompatible API changes?
 2. For your own `go.mod`, does a proposed upgrade touch a symbol your code
-   actually uses? (planned)
+   actually uses? (the first half, listing the symbols a project uses, is
+   done; intersecting it with a diff is planned)
 
 ## Approach
 
@@ -55,6 +57,16 @@ semver-drift is built to answer two questions:
   timeline with a count per semver step. Two pairs that share a release
   wait for each other, so each release is downloaded and type-checked
   once.
+- `usage [dir]` type-checks your own module with `go/packages` and walks
+  every identifier the type checker resolved. Each one that names a symbol
+  of another (non standard library) module becomes one row: file, line,
+  column, module and version, defining package and symbol. A promoted
+  method like `s.Hello()` (where `Server` embeds `Base`) is reported as
+  `Base.Hello` plus the embedded field `Server.Base` it goes through; a
+  method of `Box[string]` as `Box.Get` with the type argument kept; an alias
+  `kit.Handle = Server` as `Server`, with the alias name kept, because
+  removing the alias breaks the line too. Method values and method
+  expressions are marked.
 - Details a data science student can follow: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 
 ## Architecture
@@ -78,7 +90,8 @@ flowchart LR
     HI[history<br/>every pair of a module]
     ST[store<br/>one JSON report per pair]
     SV[server<br/>loopback REST API]
-    CLI[cmd/semver-drift<br/>diff, history, serve]
+    UG[usage<br/>symbols your module uses]
+    CLI[cmd/semver-drift<br/>diff, history, usage, serve]
   end
   subgraph js[JavaScript: extension]
     BG[background.js<br/>fetches the API]
@@ -94,6 +107,7 @@ flowchart LR
   AN <--> ST
   SV --> ST
   CLI --> AN
+  CLI --> UG
   CLI --> HI --> AN
   HI --> SA
   CLI --> SV --> AN
@@ -108,6 +122,7 @@ flowchart LR
 | `internal/fetch` | Zip extraction that rejects path traversal, symlinks, case-folding duplicates and oversized archives; records the `h1:` hash |
 | `internal/sumcheck` | Checks a zip's `h1:` hash against the checksum database through `golang.org/x/mod/sumdb` (signed tree heads, inclusion proofs, disk cache); reads `GOSUMDB`, `GONOSUMDB`, `GOPRIVATE` |
 | `internal/surface` | Loads the importable packages of a release (skips `internal/`, `vendor/`, `main`) |
+| `internal/usage` | Every dependency symbol a module references, with file:line:col; promoted fields and methods, method values, generic instances and aliases resolved to the defining symbol |
 | `internal/drift` | Runs apidiff, classifies each change, decides compatible / breaking / unknown |
 | `internal/versions` | Semver ordering, pre-release and pseudo-version filtering, retractions, step labels |
 | `internal/sample` | The selection rule and per-module release history |
@@ -244,6 +259,36 @@ verdict, the 70% agreement is for this balanced set, not for all study
 pairs; the per-verdict rates are the ones to carry over. One person
 labelled, with the tool's change list in view.
 
+### Usage on this repository
+
+`semver-drift usage .` run on this repository itself on 2026-12-09
+(Go 1.23.4, macOS, same machine as above):
+
+| Module | References | Distinct symbols |
+|---|---|---|
+| golang.org/x/mod v0.22.0 | 67 | 36 |
+| golang.org/x/tools v0.28.0 | 57 | 30 |
+| golang.org/x/exp (apidiff) | 11 | 8 |
+| total | 135 | 74 |
+
+By kind: 52 fields, 49 functions, 12 constants, 11 types, 6 methods, 5
+variables. With `-tests` the total is 140 references to the same 74
+symbols. Two lines use a promoted field: `r.Low` and `r.High` in
+`internal/versions/versions.go:149` read `modfile.VersionInterval.Low` and
+`.High` through the embedded field `modfile.Retract.VersionInterval`, and
+both are listed (checked by hand against the x/mod source). Of apidiff's
+API the project uses 8 symbols, so a diff of a new x/exp release could
+only break this project through those 8. A run takes 0.47 s with a warm
+build cache (0.93 s on the first run).
+
+The correctness check is the fixture pair in
+[testdata/fixtures/usage](testdata/fixtures/usage/README.md): 21
+references, each line and column worked out by hand, covering embedded
+types, promoted methods and fields, a method value, a method expression,
+generic types and functions with inferred type arguments, and three kinds
+of alias. The tests pass with alias nodes off (this module's setting) and
+on (`GODEBUG=gotypesalias=1`).
+
 ## How to run
 
 Requirements: Go 1.23 or later, Node 20 or later (only for the extension
@@ -273,6 +318,11 @@ SEMVER_DRIFT_NET=1 go test -run Real ./internal/sumcheck
 # prints the stored report (and its path on stderr). -store DIR moves the
 # store, -store off analyses every time
 ./bin/semver-drift diff -store off github.com/spf13/cobra v1.7.0 v1.8.0
+
+# every symbol of another module your project references, file:line:col
+# (exit 3 if a package does not type-check); -tests adds _test.go files
+./bin/semver-drift usage ~/src/myproject
+./bin/semver-drift usage -json -tests .
 
 # local API for the extension (loopback only); it reads the same store
 # and so keeps earlier results across restarts
@@ -306,8 +356,17 @@ to load its diff.
   changes behaviour is reported as compatible.
 - apidiff's rules are stricter than "your code still compiles": adding a
   method to an interface breaks only code that implements it, and adding a
-  field can break only unkeyed struct literals. Usage matching (planned) is
-  meant to narrow this down.
+  field can break only unkeyed struct literals. Usage matching (the
+  `usage` list is done, `impact` is planned) is meant to narrow this down.
+- `usage` sees only names written in the code. When your own type is
+  passed where a dependency interface is expected, the interface's methods
+  are not listed, though adding a method to that interface breaks you. An
+  unkeyed struct literal (`dep.Point{1, 2}`) lists `Point` but not its
+  fields, though adding a field breaks it. Only the host build
+  configuration is loaded, so files behind other build tags or GOOS values
+  are not read. `g.Lock()` on a dependency type that embeds `sync.Mutex`
+  lists the embedded field `Guard.Mutex` but not `Lock`, which belongs to
+  the standard library.
 - Type aliases are turned off (`godebug gotypesalias=0` in `go.mod`) because
   this apidiff version panics on them. An alias is therefore compared as the
   type it names, which explains reports like the testify one above.

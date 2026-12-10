@@ -5,7 +5,7 @@
     "Go",
     "JavaScript",
     "REST APIs",
-    "go/types and apidiff",
+    "go/types, go/packages and apidiff",
     "Chrome extension (Manifest V3)",
     "GitHub Actions"
   ],
@@ -18,12 +18,12 @@
     "CI with GitHub Actions"
   ],
   "bullets": [
-    "Built a Go CLI and REST API that flags API breaks in Go module releases, scored against 40 hand-labelled pairs"
+    "Built a Go CLI and REST API that flags API breaks in Go module releases and finds the dependency symbols code uses"
   ],
   "summary": {
     "what": "semver-drift measures how often minor and patch releases of Go modules break their exported API. A Go CLI downloads releases from the Go module proxy, type-checks them and diffs them, one pair or a module's whole release history; a local REST API serves the results to a JavaScript browser extension that shows a release timeline on pkg.go.dev.",
-    "how": "Go packages with one job each: a proxy and deps.dev client with disk cache and retry backoff, checksum verification of every zip against sum.golang.org before extraction, safe zip extraction, a disk store of one JSON report per release pair so restarts resume, a history command that analyses every release pair of a module in parallel with a job limit, API loading with go/packages, classification on top of golang.org/x/exp/apidiff, semver step labelling with retractions, and a net/http server bound to loopback. The extension is plain JavaScript with its logic tested by node:test on saved real API responses. The sample is the direct dependencies of Kubernetes v1.31.0, fetched by a script; an agree command scores the verdicts against 40 hand-labelled release pairs drawn by seed, with Cohen's kappa and every disagreement listed.",
+    "how": "Go packages with one job each: a proxy and deps.dev client with disk cache and retry backoff, checksum verification of every zip against sum.golang.org before extraction, safe zip extraction, a disk store of one JSON report per release pair so restarts resume, a history command that analyses every release pair of a module in parallel with a job limit, API loading with go/packages, a usage pass that lists every dependency symbol a project references with file and line (promoted methods, generics and aliases resolved to the defining symbol), classification on top of golang.org/x/exp/apidiff, semver step labelling with retractions, and a net/http server bound to loopback. The extension is plain JavaScript with its logic tested by node:test on saved real API responses. The sample is the direct dependencies of Kubernetes v1.31.0, fetched by a script; an agree command scores the verdicts against 40 hand-labelled release pairs drawn by seed, with Cohen's kappa and every disagreement listed.",
     "hardest": "Treating downloaded code as hostile while still type-checking it (no cgo, no toolchain switching, zip path and size checks), and real-data surprises: apidiff panicked on Go 1.23 type aliases in testify releases and repeated some changes, so I disabled alias nodes, turned panics into an 'unknown' verdict that never counts as compatible, and deduplicated changes.",
-    "say": "I built a tool that checks whether Go libraries keep the semver promise: it downloads two releases, type-checks them and lists removed or changed exported symbols, and a browser extension shows the history on pkg.go.dev. On real data it flagged three testify minor releases as breaking, and running it on real modules exposed a crash in apidiff on type aliases that I had to work around. Next I want to match the changes against the symbols a project actually uses and check predictions against real compiler errors."
+    "say": "I built a tool that checks whether Go libraries keep the semver promise: it downloads two releases, type-checks them and lists removed or changed exported symbols, and a browser extension shows the history on pkg.go.dev. On real data it flagged three testify minor releases as breaking, and running it on real modules exposed a crash in apidiff on type aliases that I had to work around. It can now also list every dependency symbol a project uses, with file and line, resolving embedded types, generics and aliases; next I want to intersect that list with a release's changes and check the predictions against real compiler errors."
   }
 }

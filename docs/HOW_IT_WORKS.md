@@ -218,17 +218,52 @@ rule, but it is a *convenience sample*: modules one big infrastructure
 project chose, which may be better maintained than the average module.
 Results should be read as "among these 76 modules", not "in Go".
 
-## 8. Planned: from "the API changed" to "your build breaks"
+## 8. From "the API changed" to "your build breaks"
 
 A raw diff over-warns: if `Legacy` was removed but you never call it, the
-upgrade is safe for you. The planned `usage` step lists every dependency
-symbol your code references (with file and line), and `impact` intersects
-that list with the diff. The evaluation will apply real upgrades to pinned
-open-source projects, run the compiler, and compare:
+upgrade is safe for you. So the second half of the tool looks at your own
+code instead of the library's. It has two steps; the first is built.
+
+**Step 1, `usage`: which library names does my code use?** Think of it as
+building an index from a text: for every word in your program that refers
+to something defined in another module, write down where it is (file,
+line, column) and what it refers to (module, package, name). The Go type
+checker already knows what each name refers to, so the tool loads your
+module with `go/packages`, which runs the type checker, and reads its
+answer for every identifier. Names from your own module and from the
+standard library are dropped.
+
+The hard part is that the name you write is not always the name that is
+defined. Four cases, each in the hand-checked fixture
+(`testdata/fixtures/usage`):
+
+| You write | What it really is | Why it matters |
+|---|---|---|
+| `s.Hello()` where `kit.Server` embeds `kit.Base` | `Base.Hello`, reached through the field `Server.Base` | `Hello` is defined on `Base`. If `Base` drops `Hello`, or `Server` stops embedding `Base`, this line breaks, so both are recorded |
+| `start := s.Start` (no call) | `Server.Start`, as a *method value* | same symbol as a call; marked so a reader knows why there are no parentheses |
+| `kit.Box[string]{...}`, `b.Get()`, `kit.Map(xs, f)` | `Box`, `Box.Get`, `Map`, with the type arguments (`string`; `int, string` inferred) | a generic is one definition used with many types; the diff talks about the definition, so `Box[string].Get` and `Box[int].Get` both map to `Box.Get` |
+| `kit.Handle` where `type Handle = Server` | `Server`, written as `Handle` | an *alias* is a second name for the same type. A change to `Server` reaches you through it, and removing the alias breaks you too, so both names are kept |
+
+The fixture has 21 references; every line and column in the test was
+counted by hand from the source file (a tab counts as one column). The
+same tests pass whether Go represents aliases as their own nodes or not,
+which matters because this module turns alias nodes off for apidiff
+(section 9).
+
+On this repository itself, `usage` finds 135 references to 74 symbols in
+three modules; only 8 of those symbols belong to apidiff (README,
+"Usage on this repository").
+
+**Step 2, `impact` (planned):** intersect that list with the diff of a
+proposed upgrade and print only the changes that hit a listed symbol. The
+evaluation will then apply real upgrades to pinned open-source projects,
+run the compiler, and compare:
 
 - *precision* = of the upgrades we flagged as breaking, the share that
   really failed to compile;
 - *recall* = of the upgrades that really failed, the share we flagged.
+
+What step 1 cannot see is listed in section 9.
 
 ## 9. Blind spots
 
@@ -240,6 +275,10 @@ open-source projects, run the compiler, and compare:
   for an apidiff crash), so a named type that becomes an alias of a function
   type is reported as a change, though most code that uses it still
   compiles.
+- `usage` only sees names written in the code. Your type satisfying a
+  library interface, and the fields of an unkeyed struct literal
+  (`dep.Point{1, 2}`), leave no name behind, so a new interface method or
+  a new struct field that breaks them cannot be matched to a line.
 - Some incompatible changes in apidiff's sense (adding an interface method,
   a type losing comparability) break only rare kinds of use.
 - With aliases resolved, apidiff can pair a type with a function of the
