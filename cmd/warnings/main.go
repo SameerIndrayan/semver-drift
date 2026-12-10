@@ -132,6 +132,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		modcache: strings.TrimSpace(string(mc)),
 		cache:    abs,
 	}
+	m.home, _ = os.UserHomeDir()
 	results := make([]warnings.Result, len(cases))
 	next := make(chan int)
 	var wg sync.WaitGroup
@@ -218,6 +219,7 @@ type measurer struct {
 
 	modcache string // go env GOMODCACHE, errors in dependencies are shown relative to it
 	cache    string // absolute cache dir, cut from notes so results hold no local paths
+	home     string // home dir, shown as ~
 }
 
 // clean cuts local directories out of a note, the results are committed
@@ -227,6 +229,9 @@ func (m *measurer) clean(s string) string {
 		if p != "" {
 			s = strings.ReplaceAll(s, p+sep, "")
 		}
+	}
+	if m.home != "" {
+		s = strings.ReplaceAll(s, m.home+sep, "~"+sep) // a replace ../../.. can point above the cache
 	}
 	return s
 }

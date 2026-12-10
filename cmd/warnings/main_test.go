@@ -64,9 +64,9 @@ func TestCopyTree(t *testing.T) {
 }
 
 func TestClean(t *testing.T) {
-	m := &measurer{work: "/r/.cache/warnings/work", modcache: "/r/.cache/gomod", cache: "/r/.cache"}
-	in := "go build: /r/.cache/warnings/work/c=v1/x.go:1:2: bad / /r/.cache/gomod/ex.com/d@v1.0.0/d.go:3:4: bad / /r/.cache/src/ex.com/e@v1/e.go:5:6: bad"
-	want := "go build: c=v1/x.go:1:2: bad / ex.com/d@v1.0.0/d.go:3:4: bad / src/ex.com/e@v1/e.go:5:6: bad"
+	m := &measurer{work: "/h/r/.cache/warnings/work", modcache: "/h/r/.cache/gomod", cache: "/h/r/.cache", home: "/h"}
+	in := "go build: /h/r/.cache/warnings/work/c=v1/x.go:1:2: bad / /h/r/.cache/gomod/ex.com/d@v1.0.0/d.go:3:4: bad / /h/r/.cache/src/ex.com/e@v1/e.go:5:6: bad / open /h/b3/go.mod"
+	want := "go build: c=v1/x.go:1:2: bad / ex.com/d@v1.0.0/d.go:3:4: bad / src/ex.com/e@v1/e.go:5:6: bad / open ~/b3/go.mod" // last one is a replace that climbs above the cache
 	if got := m.clean(in); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
