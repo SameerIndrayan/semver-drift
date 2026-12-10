@@ -1,6 +1,17 @@
 # Changelog
 
+All notable changes to this project are written down here. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
+project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-10
+
+The first tagged version: everything built so far, from the first commit
+on 2026-12-07 to the `watch` command.
+
+### Added
 
 - `semver-drift watch -since 2026-12-08` reads index.golang.org from a
   time (RFC 3339, a date or a duration like `48h`) and prints the release
@@ -16,39 +27,12 @@
   runs of 30 pairs with the command and machine; the offline fixture run
   stays the default and still runs in CI.
 
-- The README architecture diagram and table now cover every package in
-  `internal/` (study, agree, warnings, eval, report and testproxy were
-  missing), grouped by what each part does; a test fails when a package is
-  left out. docs/HOW_IT_WORKS.md has two new sections: how the packages fit
-  together, and the matching, precision, recall and Wilson interval worked
-  by hand on real cases from the eval run (caddy with cel-go, grpc-gateway
-  with protobuf's `MaxVersion`).
-
 - The README opens with a screenshot of the side panel on zap's
   pkg.go.dev page and a GIF of `impact` on cobra v1.9.1 next to the
   `go build` errors after the real pflag upgrade. Both come from
   `scripts/readme_images.sh` (`make readme-images`), which loads the
   unpacked extension into headless Chrome and records the commands as
   they run.
-
-- The extension moved from a box inside the pkg.go.dev page to the Chrome
-  side panel (toolbar button, Chrome 116 or later). It follows the active
-  tab, starts on the version in the page URL or the newest breaking
-  release, and lists the removed and changed symbols of the picked release
-  grouped by package, with the added ones counted. It says when the
-  server is not running, when the module is not in the sample and when no
-  pair of a sampled module is analysed yet.
-
-- Local API: `GET /api/v1/history/stored?module=` returns every pair of a
-  module that has a stored report, with its changes and totals, for
-  modules outside the sample too, without analysing anything (503
-  `store_off` under `-store off`). `GET /api/v1/impact?dir=&module=&to=`
-  answers like `impact -json` plus `affected`, for projects inside a
-  directory given to the new `serve -projects` flag (403
-  `project_not_allowed` otherwise, also when no `-projects` is given).
-  `/diff` now sends `[]` and `{}` instead of `null`. `openapi.yaml` is
-  version 0.2.0 with closed objects and required fields, and contract
-  tests check every handler response against it.
 
 - New `cmd/eval` (`make eval`): applies each upgrade of the pinned
   open-source projects in `data/eval/consumers.json` with `go get` in a
@@ -109,11 +93,79 @@
   pair analysed before, by any process, is answered from its file; the
   server's history shows stored results after a restart. A damaged file is
   analysed again and replaced. Unknown results are not stored.
+
 - `diff` and `serve` verify every downloaded zip against the Go checksum
   database (sum.golang.org by default, `-sumdb` or `GOSUMDB` to change it,
   `off` to disable; `GONOSUMDB`/`GOPRIVATE` modules are skipped). A hash
   mismatch or an unreachable database makes the pair `unknown` (exit 3)
   with the reason in the report.
+
+- `diff <module> <old> <new>`: downloads both releases from the module
+  proxy, extracts them with path, symlink and size checks, type-checks
+  them with go/packages and lists the incompatible and compatible API
+  changes from apidiff, as text or JSON (`-json`). Exit 0 compatible, 1
+  incompatible changes, 3 unknown (a release could not be downloaded or
+  type-checked), 2 usage error.
+
+- `serve`: a local HTTP API bound to loopback, with origin and Host
+  checks, described in `openapi.yaml`, that answers module history and
+  pair diffs for the browser extension.
+
+- A Manifest V3 browser extension that shows a module's release timeline
+  on pkg.go.dev from the local API, tested with node:test.
+
+- `cmd/fetchdata` and the committed sample in `data/sample`: release
+  histories of the direct dependencies of Kubernetes v1.31.0 from the
+  module proxy and deps.dev.
+
+- `cmd/bench`: cold and cached timings of fetch, load and diff on an
+  offline fixture pair; it runs in CI.
+
+### Changed
+
+- The README starts with the GitHub Actions status badge of `ci.yml`
+  and points at this changelog.
+
+- `semver-drift version` prints `semver-drift v0.1.0` instead of
+  `semver-drift dev`; a test keeps it equal to the newest version heading
+  here.
+
+- The README architecture diagram and table now cover every package in
+  `internal/` (study, agree, warnings, eval, report and testproxy were
+  missing), grouped by what each part does; a test fails when a package is
+  left out. docs/HOW_IT_WORKS.md has two new sections: how the packages fit
+  together, and the matching, precision, recall and Wilson interval worked
+  by hand on real cases from the eval run (caddy with cel-go, grpc-gateway
+  with protobuf's `MaxVersion`).
+
+- The extension moved from a box inside the pkg.go.dev page to the Chrome
+  side panel (toolbar button, Chrome 116 or later). It follows the active
+  tab, starts on the version in the page URL or the newest breaking
+  release, and lists the removed and changed symbols of the picked release
+  grouped by package, with the added ones counted. It says when the
+  server is not running, when the module is not in the sample and when no
+  pair of a sampled module is analysed yet.
+
+- Local API: `GET /api/v1/history/stored?module=` returns every pair of a
+  module that has a stored report, with its changes and totals, for
+  modules outside the sample too, without analysing anything (503
+  `store_off` under `-store off`). `GET /api/v1/impact?dir=&module=&to=`
+  answers like `impact -json` plus `affected`, for projects inside a
+  directory given to the new `serve -projects` flag (403
+  `project_not_allowed` otherwise, also when no `-projects` is given).
+  `/diff` now sends `[]` and `{}` instead of `null`. `openapi.yaml` is
+  version 0.2.0 with closed objects and required fields, and contract
+  tests check every handler response against it.
+
+### Fixed
+
 - Release lists and pairs are now built per module path: tags from another
   major (a v4 tag under a `/v5` path, v3 under `gopkg.in/yaml.v2`) and
   `+incompatible` tags under a `/vN` path are never counted as releases.
+
+- apidiff panicked on Go 1.23 type aliases (testify releases): alias
+  nodes are turned off, a panic makes the pair `unknown` instead of
+  crashing, and a change apidiff repeats is counted once.
+
+[Unreleased]: https://github.com/SameerIndrayan/semver-drift/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/SameerIndrayan/semver-drift/releases/tag/v0.1.0
