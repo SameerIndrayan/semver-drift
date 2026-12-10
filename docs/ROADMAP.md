@@ -62,3 +62,7 @@ Next stages, one pull request each, roughly in this order:
 13. Sampled benchmark (done): `cmd/bench -sample` draws 30 pairs by seed
     from `data/sample` and reports median and p90 of fetch, load and diff,
     cold and cached; the fixture run stays in CI.
+14. Watch the module index (done): `semver-drift watch -since` pages
+    index.golang.org, keeps the sampled modules and prints the release
+    pairs the sample does not have yet, including pairs a back port
+    splits; paging tested on an `httptest` index.
