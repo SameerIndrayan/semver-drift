@@ -5,8 +5,9 @@ incompatible API changes between releases of Go modules.
 
 Status: foundation (v0.1, unreleased). The download, extraction, type-check
 and diff path works end to end on real modules, for one pair (`diff`) or
-for every release of one module (`history`); the study over the whole
-sample, usage matching and the compile-based evaluation are planned in
+for every release of one module (`history`) or the whole sample (`study`),
+and the verdicts are checked against 40 hand-labelled pairs (`agree`);
+usage matching and the compile-based evaluation are planned in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Problem
@@ -113,6 +114,7 @@ flowchart LR
 | `internal/analyze` | Download, extract, load and diff for one pair; reads the store first and writes the result after; safe to call from several goroutines (one lock per release) |
 | `internal/history` | Every consecutive pair of one module with a job limit, in release order, with totals per verdict and per step |
 | `internal/report` | Text and JSON output for one pair and for a module timeline |
+| `internal/agree` | Seeded draw of pairs to label, labels CSV, 2x2 table, agreement with Wilson interval, Cohen's kappa, disagreement list |
 | `internal/store` | One JSON file per pair, keyed `module@old..new`, case-escaped paths, atomic rename on write, corrupt or stale files rejected |
 | `internal/server` | `GET /api/v1/health`, `/history`, `/diff`, `/openapi.yaml`; loopback only, Host and Origin checks |
 | `extension/` | Manifest V3 extension, no framework; logic tested with `node:test` |
@@ -125,7 +127,8 @@ All numbers below were produced by code in this repository on 2026-12-08
 
 Sample built by `go run ./cmd/fetchdata`: 76 modules, 68 with at least one
 tagged release, 2437 releases, 2369 consecutive pairs (704 patch, 581 minor,
-1084 v0). The study over all of those pairs has not been run yet.
+1084 v0). The verdicts of the study over those pairs are in
+[data/results/study.md](data/results/study.md) and `study.json`.
 
 Analysis time per release pair, `go run ./cmd/bench -real` (cold = empty
 semver-drift cache, but the shared Go module cache already held the
@@ -188,6 +191,59 @@ is for. Analysing all 26 pairs from an empty cache took about 21 s with
 `-jobs 1` and about 11 s with `-jobs 4` (two runs each, details in
 [docs/results/history-timing.md](docs/results/history-timing.md)).
 
+### Agreement with hand labels
+
+40 v1+ patch and minor pairs from the study were labelled by hand
+(`data/labels.csv`, one note per pair): `breaking` if code that ordinary
+callers write against the old release stops compiling against the new
+one, else `compatible`. The pairs were drawn by `go run ./cmd/agree -draw`
+(seed `issue-6`): 20 the tool called breaking and 20 it called compatible,
+at most 2 per verdict from one module. Rule and method:
+[docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md), section 10. The output below
+is `go run ./cmd/agree` (2026-12-09), copied from
+[data/results/agreement.md](data/results/agreement.md):
+
+Labelled pairs: 40; compared: 40.
+
+| tool says | label breaking | label compatible | total |
+|---|---:|---:|---:|
+| breaking | 8 | 12 | 20 |
+| compatible | 0 | 20 | 20 |
+| total | 8 | 32 | 40 |
+
+- Agreement: 28 of 40, 70.0% (95% CI 54.6%-81.9%).
+- Cohen's kappa: 0.40.
+- Pairs the tool calls breaking that break callers by hand label: 8 of 20, 40.0% (95% CI 21.9%-61.3%).
+- Pairs the tool calls compatible that are compatible by hand label: 20 of 20, 100.0% (95% CI 83.9%-100.0%).
+
+Disagreements (12):
+
+| module | pair | step | tool | label | note |
+|---|---|---|---|---|---|
+| github.com/golang/protobuf | v1.4.1..v1.4.2 | patch | breaking (1) | compatible | proto.Message is the same alias (= protoiface.MessageV1) in both releases. The reported 'changed from type to func' is a tool artefact: with aliases resolved, apidiff matches the type to the function proto.MessageV1. |
+| github.com/golang/protobuf | v1.5.1..v1.5.2 | patch | breaking (1) | compatible | jsonpb fix for null values with custom unmarshalers; nothing exported changed. Same false proto.Message 'type to func' report as every golang/protobuf v1.4+ pair. |
+| github.com/onsi/ginkgo/v2 | v2.9.7..v2.10.0 | minor | breaking (3) | compatible | Only the version constants changed value (CHANGELOG: new --tags flag for ginkgo generate). Code using GINKGO_VERSION still compiles. |
+| github.com/onsi/ginkgo/v2 | v2.23.3..v2.23.4 | patch | breaking (3) | compatible | Version constants changed value; the rest is internal fixes. Nothing a caller references was removed or retyped. |
+| github.com/onsi/gomega | v1.4.3..v1.5.0 | minor | breaking (1) | compatible | GOMEGA_VERSION value changed. GomegaAssertion, GomegaAsyncAssertion and GomegaWithT became aliases of new Assertion, AsyncAssertion and WithT (CHANGELOG: remove stuttering), so old names keep working. |
+| github.com/onsi/gomega | v1.10.1..v1.10.2 | patch | breaking (1) | compatible | GOMEGA_VERSION value changed; WithT methods reordered and WithT.ExpectWithOffset etc. added. No removal. |
+| github.com/robfig/cron/v3 | v3.0.0..v3.0.1 | patch | breaking (1) | compatible | WithParser now takes the ScheduleParser interface instead of the Parser struct; Parser has a value Parse method, so WithParser(cron.NewParser(...)) still compiles. Only storing WithParser in a func(Parser) Option variable would break. |
+| github.com/spf13/cobra | v1.8.1..v1.9.0 | minor | breaking (5) | compatible | Introduces named type CompletionFunc for the completion function signature. Function literals and unnamed func values are still assignable, and InitDefaultCompletionCmd(...string) accepts the old zero-argument call. |
+| github.com/spf13/cobra | v1.9.0..v1.9.1 | patch | breaking (5) | compatible | CompletionFunc becomes an alias of the same func type; every use still compiles. Reported only because the tool resolves aliases before comparing. |
+| google.golang.org/protobuf | v1.21.0..v1.22.0 | minor | breaking (6) | compatible | Methods added to protoreflect descriptor interfaces, which embed an unexported doNotImplement method so no outside type can implement them. protoimpl.WeakFields changed but protoimpl is documented as for generated code only; other changes are constant values. |
+| google.golang.org/protobuf | v1.23.0..v1.24.0 | minor | breaking (1) | compatible | Only protoimpl.MaxVersion changed value (23 to 24); additions otherwise. |
+| gopkg.in/square/go-jose.v2 | v2.0.0..v2.0.1 | patch | breaking (1) | compatible | Encrypter interface gains Options(); Encrypter values come from NewEncrypter and the package does not expect callers to implement it. Callers using an Encrypter still compile. |
+
+Every compatible verdict held up; 12 of the 20 breaking verdicts did not.
+The causes: a version constant changing value (ginkgo, gomega, protobuf's
+`protoimpl.MaxVersion`, 5 pairs), an alias or a new named function type
+that existing code still compiles against (cobra twice, robfig/cron), a
+method added to an interface callers do not implement (protobuf
+descriptors, go-jose `Encrypter`), and a tool error on golang/protobuf's
+`proto.Message` alias (2 pairs). Because the sample has 20 pairs of each
+verdict, the 70% agreement is for this balanced set, not for all study
+pairs; the per-verdict rates are the ones to carry over. One person
+labelled, with the tool's change list in view.
+
 ## How to run
 
 Requirements: Go 1.23 or later, Node 20 or later (only for the extension
@@ -231,6 +287,10 @@ go test ./...
 go run ./cmd/bench          # offline fixture
 go run ./cmd/bench -real    # real modules
 
+# agreement of the study verdicts with data/labels.csv (offline);
+# -draw prints the seeded pairs to label
+go run ./cmd/agree
+
 # rebuild the committed sample from the proxy and deps.dev
 go run ./cmd/fetchdata -out data/sample
 ```
@@ -272,6 +332,9 @@ to load its diff.
   is no option yet to limit it to recent releases. A module with hundreds
   of releases takes minutes on the first run.
 - Timings depend heavily on the shared Go module cache and the network.
+- On the hand-labelled pairs, apidiff's "breaking" meant "callers break"
+  in only 8 of 20 cases (above). Constant value changes and interface
+  methods users cannot implement are the main over-warnings.
 
 ## Licence
 
