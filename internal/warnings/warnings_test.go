@@ -255,10 +255,12 @@ func TestTally(t *testing.T) {
 	want := Summary{
 		Cases: 5, Consumers: 2, Measured: 4,
 		ByStatus:   map[string]int{StatusMeasured: 4, StatusBaseline: 1},
+		Reasons:    map[string]int{"baseline-fails: no note": 1},
 		RawChanges: 10, MatchedChanges: 2, Reduction: 0.8, // 1 - 2/10
 		RawWarned: 3, MatchWarned: 2,
 		Broke: 2, BrokeCaught: 1, BrokeMissed: 1, BrokeRaw: 1, OnlyOutside: 1,
 		ErrLines: 3, PredictedLines: 2, MissedLines: 1, FlaggedNoBreak: 1,
+		Failed: 3, FailedMissed: 2, // the missed one and the one that broke only in another module
 	}
 	if fmt.Sprintf("%.6f", s.Reduction) != "0.800000" {
 		t.Errorf("reduction %v", s.Reduction)
@@ -323,6 +325,21 @@ func TestFixtureAgainstCompiler(t *testing.T) {
 	}
 }
 
+func TestReason(t *testing.T) {
+	for note, want := range map[string]string{
+		"go list -m all: go: go.opentelemetry.io/otel@v1.37.0 (replaced by ../): reading ../go.mod": "go.mod replaces a module with a directory outside the zip",
+		"go build: package x/nsenter: build constraints exclude all Go files in /w":                 "a package builds only with cgo or on another platform",
+		"go: example.com/d@v1.1.0 requires go >= 1.24 (running go 1.23.4)":                          "needs newer go",
+		"v1.36.0: no importable packages / v1.37.0: no importable packages":                         "no importable packages",
+		"v0.2.1: /s/x.go:3:1: undefined: unix.Foo":                                                  "a release does not type-check",
+		"something new": "other",
+	} {
+		if got := Reason(note); got != want {
+			t.Errorf("Reason(%q) = %q, want %q", note, got, want)
+		}
+	}
+}
+
 func TestMarkdown(t *testing.T) {
 	rs := []Result{
 		{Case: Case{Consumer: "ex.com/c", Version: "v1.0.0", Bump: Bump{Module: "ex.com/d", To: "v1.1.0"}}, Selected: "v1.0.0", Step: "minor",
@@ -340,7 +357,8 @@ func TestMarkdown(t *testing.T) {
 	md := b.String()
 	for _, want := range []string{
 		"Upgrades: 3 from 2 consumer release steps (newest 2 per consumer, go 1.23.4); measured 2 in 1 consumers.",
-		"Not measured: baseline-fails 1.",
+		"Not measured: baseline-fails 1.\n- baseline-fails: no note: 1\n",
+		"| upgrades whose build failed anywhere | 1 |",
 		"| incompatible changes reported | 4 | 1 |",
 		"| upgrades with a warning | 1 | 1 |",
 		"Reduction in reported changes: 75.0% (1 - 1/4).",

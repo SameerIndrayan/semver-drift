@@ -24,7 +24,11 @@ func Markdown(w io.Writer, o *Output) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Upgrades: %d from %d consumer release steps (newest %d per consumer, go %s); measured %d in %d consumers.\n",
 		s.Cases, steps(o.Results), o.Steps, o.Go, s.Measured, s.Consumers)
-	b.WriteString("Not measured: " + statusList(s.ByStatus) + ".\n\n")
+	b.WriteString("Not measured: " + statusList(s.ByStatus) + ".\n")
+	for _, k := range sortedKeys(s.Reasons) {
+		fmt.Fprintf(&b, "- %s: %d\n", k, s.Reasons[k])
+	}
+	b.WriteString("\n")
 
 	b.WriteString("| warnings | raw diff | usage matched |\n|---|---:|---:|\n")
 	fmt.Fprintf(&b, "| incompatible changes reported | %d | %d |\n", s.RawChanges, s.MatchedChanges)
@@ -37,6 +41,8 @@ func Markdown(w io.Writer, o *Output) error {
 	fmt.Fprintf(&b, "| of those, missed by usage matching | %d |\n", s.BrokeMissed)
 	fmt.Fprintf(&b, "| of those, warned by the raw diff | %d |\n", s.BrokeRaw)
 	fmt.Fprintf(&b, "| upgrades that failed only inside another module | %d |\n", s.OnlyOutside)
+	fmt.Fprintf(&b, "| upgrades whose build failed anywhere | %d |\n", s.Failed)
+	fmt.Fprintf(&b, "| of those, missed by usage matching | %d |\n", s.FailedMissed)
 	fmt.Fprintf(&b, "| upgrades warned by usage matching that still compiled | %d |\n", s.FlaggedNoBreak)
 	fmt.Fprintf(&b, "| error lines in the consumers' code | %d |\n", s.ErrLines)
 	fmt.Fprintf(&b, "| of those, on a line usage matching reported | %d |\n", s.PredictedLines)
@@ -93,6 +99,21 @@ func steps(rs []Result) int {
 		seen[r.Consumer+"@"+r.Version] = true
 	}
 	return len(seen)
+}
+
+// sortedKeys orders by count, largest first, then by name
+func sortedKeys(m map[string]int) []string {
+	var keys []string
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if m[keys[i]] != m[keys[j]] {
+			return m[keys[i]] > m[keys[j]]
+		}
+		return keys[i] < keys[j]
+	})
+	return keys
 }
 
 func statusList(m map[string]int) string {

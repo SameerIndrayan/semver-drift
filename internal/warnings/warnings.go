@@ -239,6 +239,25 @@ const (
 	StatusError      = "error"          // something else failed, see note
 )
 
+// Reason sorts the note of a case that was not measured into a few readable groups
+func Reason(note string) string {
+	switch {
+	case strings.Contains(note, "replaced by"):
+		return "go.mod replaces a module with a directory outside the zip" // multi module repos point at their siblings
+	case strings.Contains(note, "build constraints exclude all Go files"):
+		return "a package builds only with cgo or on another platform"
+	case strings.Contains(note, "requires go >="):
+		return "needs newer go"
+	case strings.Contains(note, "no importable packages"):
+		return "no importable packages"
+	case strings.Contains(note, "undefined:"), strings.Contains(note, "cannot use"):
+		return "a release does not type-check"
+	case note == "":
+		return "no note"
+	}
+	return "other"
+}
+
 // Result is one measured case
 type Result struct {
 	Case
@@ -306,6 +325,7 @@ type Summary struct {
 	Cases     int            `json:"cases"`
 	Consumers int            `json:"consumers"` // consumers with at least one measured case
 	ByStatus  map[string]int `json:"by_status"`
+	Reasons   map[string]int `json:"reasons"` // "status: reason" for the cases not measured
 	Measured  int            `json:"measured"`
 
 	RawChanges     int     `json:"raw_changes"`     // incompatible changes summed over measured cases
@@ -318,7 +338,10 @@ type Summary struct {
 	BrokeCaught int `json:"broke_caught"` // of those, flagged by the matching
 	BrokeMissed int `json:"broke_missed"` // of those, not flagged
 	BrokeRaw    int `json:"broke_raw"`    // of those, flagged by the raw diff
-	OnlyOutside int `json:"only_outside"` // build failed in another module only, the consumer's code compiled
+	OnlyOutside int `json:"only_outside"` // build failed in another module only, no error in the consumer's own files
+
+	Failed       int `json:"failed"`        // upgrades whose build failed anywhere, own code or another module
+	FailedMissed int `json:"failed_missed"` // of those, not flagged by the matching
 
 	ErrLines       int `json:"error_lines"`
 	PredictedLines int `json:"predicted_lines"`
@@ -328,12 +351,13 @@ type Summary struct {
 
 // Tally sums results, only measured cases count towards the numbers
 func Tally(rs []Result) Summary {
-	s := Summary{Cases: len(rs), ByStatus: map[string]int{}}
+	s := Summary{Cases: len(rs), ByStatus: map[string]int{}, Reasons: map[string]int{}}
 	cons := map[string]bool{}
 	for i := range rs {
 		r := &rs[i]
 		s.ByStatus[r.Status]++
 		if r.Status != StatusMeasured {
+			s.Reasons[r.Status+": "+Reason(r.Note)]++
 			continue
 		}
 		s.Measured++
@@ -359,6 +383,12 @@ func Tally(rs []Result) Summary {
 			}
 		case r.Outside > 0:
 			s.OnlyOutside++
+		}
+		if r.Broke() || r.Outside > 0 {
+			s.Failed++
+			if !r.Flagged() {
+				s.FailedMissed++
+			}
 		}
 		if r.Flagged() && !r.Broke() {
 			s.FlaggedNoBreak++

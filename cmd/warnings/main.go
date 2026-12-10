@@ -120,7 +120,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(fmt.Errorf("go env GOMODCACHE: %w", err))
 	}
-	m := &measurer{modcache: strings.TrimSpace(string(mc)), a: a, work: filepath.Join(*cache, "warnings", "work"), kept: filepath.Join(*cache, "warnings", "results"), fresh: *fresh}
+	abs, err := filepath.Abs(*cache)
+	if err != nil {
+		return fail(err)
+	}
+	m := &measurer{
+		a:        a,
+		work:     filepath.Join(abs, "warnings", "work"), // absolute, go prints ../ paths relative to it
+		kept:     filepath.Join(abs, "warnings", "results"),
+		fresh:    *fresh,
+		modcache: strings.TrimSpace(string(mc)),
+	}
 	results := make([]warnings.Result, len(cases))
 	next := make(chan int)
 	var wg sync.WaitGroup
