@@ -755,7 +755,7 @@ groups, each one step further from the raw data.
 |---|---|---|---|
 | one release pair | `proxy`, `sumcheck`, `fetch`, `surface`, `drift`, `versions`, `analyze`, `store` | a module and two versions | one report: verdict, step, list of changes |
 | your project | `usage`, `impact` | a project folder and a proposed upgrade | the lines that use a changed symbol |
-| measurements | `sample`, `history`, `study`, `agree`, `warnings`, `eval`, `bench` | the sample, hand labels, pinned projects | the tables in `data/results/` and `docs/results/` |
+| measurements | `sample`, `history`, `study`, `agree`, `warnings`, `eval`, `bench`, `watch` | the sample, hand labels, pinned projects, the index feed | the tables in `data/results/` and `docs/results/`, the new pairs since a date |
 | output and serving | `report`, `server` | reports from the groups above | text, JSON, the local API |
 | offline tests | `testproxy` | fixture folders | a fake module proxy and checksum database |
 
@@ -964,3 +964,67 @@ all of the time (cached load median 741 ms of 765 ms total) and apidiff
 takes under 0.2 ms at the median. Making a study faster therefore means
 type-checking less (for example, only the packages that changed), not a
 faster diff.
+
+## 19. Keeping the sample current: reading the module index
+
+The sample in `data/sample/releases.json` is a snapshot from 2026-12-08.
+Modules keep releasing, and rebuilding the sample means asking the proxy
+and deps.dev about all 76 modules again. `semver-drift watch` instead
+reads what changed.
+
+**The feed.** index.golang.org lists every version the module proxy has
+seen, oldest first, one JSON line each:
+
+```
+{"Path":"golang.org/x/net","Version":"v0.64.0","Timestamp":"2026-12-08T22:16:44.277975Z"}
+```
+
+`?since=T&limit=N` returns the first N lines with a timestamp at or after
+T (at most 2000). The timestamp is when the proxy first saw the version,
+not when the tag was made; a release nobody has asked the proxy for is
+not in the feed yet.
+
+**Paging.** Ask for a page, take the timestamp of its last line, and ask
+again from there. Because `since` includes T itself, the next page starts
+with the lines at T that were already read. `watch` remembers the
+path@version lines at the last timestamp of each page (the "edge") and
+skips them when they come back. A page shorter than the limit means the
+end of the feed.
+
+One case cannot be paged: if a full page has the same timestamp from top
+to bottom, asking again from that timestamp returns the same page. `watch`
+stops with an error that says to raise `-limit` instead of looping.
+
+**Checked by hand.** In the real run, 25 pages of 2000 lines are 50,000
+lines, and the progress line says 49,976 versions. Page 1 has no edge to
+skip, so the 24 pages after it skipped 50,000 - 49,976 = 24 lines that
+had already been read at the end of the page before. The tests in
+`internal/watch/watch_test.go` do the same on a seven-line feed with
+`limit 3`: the server is asked for `since` = :00, :02, :03, :04, :05,
+five pages, and all seven lines come out once. With `limit 2` the second
+page is two lines both at :02, which is the stuck case, and the test
+expects the error.
+
+**From versions to pairs.** For each sampled module the new versions go
+through the same filter as `history`: no pre-releases, no
+pseudo-versions, no `+incompatible`, only the major the path allows
+(`/v2` takes only v2.x.y). The new ones are merged with the known
+releases, sorted, and made into consecutive pairs. A pair that was not
+in the sample's own pair list is new; a sample pair that is no longer
+consecutive was split.
+
+Worked by hand on the real grpc case: the sample ends v1.84.0, v1.85.0,
+so its last pair is v1.84.0..v1.85.0. The feed brings v1.84.1 and
+v1.85.1. Sorted: v1.84.0, v1.84.1, v1.85.0, v1.85.1, so the pairs are
+v1.84.0..v1.84.1 (patch), v1.84.1..v1.85.0 (minor) and v1.85.0..v1.85.1
+(patch), all three new, and v1.84.0..v1.85.0 is reported as split. The
+step labels are the ones from section 1: same major and minor is patch,
+same major is minor, a v0 start is v0.
+
+**What it cannot see.** Retractions are in a module's go.mod, not in the
+feed, so a release retracted after publishing is still listed. A
+module's first release has nothing before it and is listed without a
+pair. And the feed covers every Go module (about 3,900 versions an hour
+in this run), so going back a week means reading about 330 pages to find
+a dozen releases.
+

@@ -692,6 +692,37 @@ silent and the 5 breaks would still be warned. Per line it is
 noisy, because one changed constant named in every generated file turns
 into dozens of lines.
 
+### New releases from the module index
+
+`semver-drift watch -since 2026-12-08` read index.golang.org on
+2026-12-10 at 17:24 UTC: 128 pages, 253,993 versions of any module, in
+5 min 7 s. Twelve of them were new tagged releases of the 76 sampled
+modules, which make 13 pairs the committed sample does not have:
+
+| Module | Pair | Step |
+|---|---|---|
+| github.com/google/gnostic-models | v0.7.2..v0.7.3 | v0 |
+| github.com/onsi/ginkgo/v2 | v2.35.0..v2.36.0 | minor |
+| github.com/onsi/gomega | v1.44.0..v1.45.0 | minor |
+| go.opentelemetry.io/proto/otlp | v1.11.1..v1.12.0 | minor |
+| golang.org/x/crypto | v0.60.0..v0.61.0 | v0 |
+| golang.org/x/net | v0.63.0..v0.64.0, v0.64.0..v0.65.0 | v0 |
+| golang.org/x/sys | v0.50.0..v0.51.0 | v0 |
+| golang.org/x/term | v0.48.0..v0.49.0 | v0 |
+| golang.org/x/tools | v0.53.0..v0.54.0 | v0 |
+| google.golang.org/grpc | v1.84.0..v1.84.1, v1.85.0..v1.85.1 | patch |
+| google.golang.org/grpc | v1.84.1..v1.85.0 | minor |
+
+grpc shows why a new release is not always "newest known to new": the
+sample ended at v1.84.0, v1.85.0, and the index saw v1.85.1 and v1.84.1
+(a back port to the 1.84 line) 17 seconds apart on 2026-12-09. v1.84.1 sits between
+the two, so the sample pair v1.84.0..v1.85.0 is replaced by two pairs,
+and `watch` lists it under "sample pairs split by a back port". Full
+output and progress in
+[docs/results/watch-2026-12-10.md](docs/results/watch-2026-12-10.md).
+These pairs are listed, not analysed; `diff` or `history` on them is the
+next step.
+
 ## How to run
 
 Requirements: Go 1.23 or later, Node 20 or later (only for the extension
@@ -731,6 +762,13 @@ SEMVER_DRIFT_NET=1 go test -run Real ./internal/sumcheck
 # change incompatibly, file:line:col (exit 1 if any, 3 unknown, 0 safe);
 # takes the diff flags (-cache, -proxy, -sumdb, -store) and -json, -tests
 ./bin/semver-drift impact golang.org/x/tools@v0.36.0 .
+
+# new releases of sampled modules since a time, from index.golang.org:
+# the pairs data/sample does not have yet, with the step and when the index
+# saw them. -since takes RFC 3339, a date (midnight UTC) or a duration back
+# from now; the last line gives the -since for the next run
+./bin/semver-drift watch -since 2026-12-08
+./bin/semver-drift watch -since 48h -json
 
 # local API for the extension (loopback only); it reads the same store
 # and so keeps earlier results across restarts
@@ -831,6 +869,14 @@ yet is analysed by the server when picked (both zips are downloaded).
   matched by `GONOSUMDB` or `GOPRIVATE` are analysed unverified, as the go
   command does. Two processes sharing one cache directory can overwrite
   each other's latest tree head with an older (still consistent) one.
+- `watch` sees only what the index lists: a version enters the index when
+  someone first asks the proxy for it, so a release nobody has fetched yet
+  is missing. It does not read retractions (the sample does, from the
+  newest go.mod), so a release retracted after it was published still
+  shows up as a new pair. It reads every module in the feed and keeps the
+  sampled ones, since the index has no per-module query; from 2026-12-08
+  to 2026-12-10 that was about 3,900 versions an hour, so a week back is
+  roughly 330 pages and 13 minutes at the speed above.
 - `history` analyses every pair the proxy lists, including v0 steps; there
   is no option yet to limit it to recent releases. A module with hundreds
   of releases takes minutes on the first run.

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- `semver-drift watch -since 2026-12-08` reads index.golang.org from a
+  time (RFC 3339, a date or a duration like `48h`) and prints the release
+  pairs of sampled modules that `data/sample` does not have yet, with the
+  step and when the index saw them, plus sample pairs a back port split
+  in two (`-json` for JSON, `-max-pages` to cap the read). The README
+  shows a real run: 253,993 versions in 128 pages, 13 new pairs.
+
 - `cmd/bench -sample data/sample/releases.json -pairs 30 -seed issue-15`
   draws release pairs by seed from the whole sample and prints fetch,
   load, diff and total time per pair, with the median and p90 of each
