@@ -273,3 +273,42 @@ func TestBuildErrors(t *testing.T) {
 		t.Errorf("single release: %+v, %v", tl, err)
 	}
 }
+
+func TestFromReports(t *testing.T) {
+	rep := func(old, new string, st drift.Status, changes ...drift.Change) *drift.Report {
+		return &drift.Report{Module: "example.com/m", Old: old, New: new, Step: versions.Classify(old, new), Status: st, Changes: changes}
+	}
+	removed := drift.Change{Package: "example.com/m", Symbol: "F", Kind: drift.KindRemoved, Breaking: true}
+	added := drift.Change{Package: "example.com/m", Symbol: "G", Kind: drift.KindAdded}
+	tl := FromReports("example.com/m", []*drift.Report{
+		rep("v0.9.0", "v0.10.0", drift.StatusBreaking, removed),       // v0 break, no promise
+		rep("v1.0.0", "v1.1.0", drift.StatusBreaking, removed, added), // minor break, a violation
+		rep("v1.1.0", "v1.1.1", drift.StatusCompatible),               // nil changes become []
+		rep("v1.0.0", "v1.1.1", drift.StatusBreaking, removed),        // not consecutive, still a minor step
+	})
+	var vs []string
+	for _, r := range tl.Releases {
+		vs = append(vs, r.Version)
+	}
+	// five distinct versions in semver order, v0.9.0 before v0.10.0
+	if want := []string{"v0.9.0", "v0.10.0", "v1.0.0", "v1.1.0", "v1.1.1"}; !reflect.DeepEqual(vs, want) {
+		t.Errorf("releases = %v, want %v", vs, want)
+	}
+	p := tl.Pairs[1]
+	if !p.Violation || p.Incompatible != 1 || p.Compatible != 1 || !p.FromStore || p.Step != versions.StepMinor {
+		t.Errorf("minor pair = %+v", p)
+	}
+	if tl.Pairs[0].Violation || tl.Pairs[2].Changes == nil {
+		t.Errorf("v0 pair %+v, patch pair changes %v", tl.Pairs[0], tl.Pairs[2].Changes)
+	}
+	// counted by hand: 4 pairs, 3 breaking, 1 compatible, 2 violations (both v1 minor breaks)
+	s := tl.Summary
+	if s.Releases != 5 || s.Pairs != 4 || s.Breaking != 3 || s.Compatible != 1 || s.Violations != 2 ||
+		s.Steps[versions.StepMinor].Breaking != 2 || s.Steps[versions.StepV0].Breaking != 1 || s.Steps[versions.StepPatch].Compatible != 1 {
+		t.Errorf("summary = %+v", s)
+	}
+	empty := FromReports("example.com/none", nil)
+	if empty.Pairs == nil || empty.Releases == nil || empty.Summary.Pairs != 0 {
+		t.Errorf("empty timeline = %+v", empty)
+	}
+}

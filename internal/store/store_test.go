@@ -170,3 +170,43 @@ func TestRemove(t *testing.T) {
 		t.Errorf("second Remove: %v", err)
 	}
 }
+
+func TestList(t *testing.T) {
+	s := open(t)
+	// put in an order that is neither file name order nor version order
+	for _, v := range [][2]string{{"v1.10.0", "v1.11.0"}, {"v1.2.0", "v1.10.0"}, {"v1.2.0", "v1.3.0"}} {
+		if _, err := s.Put(breaking("github.com/BurntSushi/toml", v[0], v[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Put(breaking("github.com/BurntSushi/toml/sub", "v1.0.0", "v1.1.0")) // nested module, own directory
+	p, _ := s.Path("github.com/BurntSushi/toml", "v1.4.0", "v1.5.0")
+	os.WriteFile(p, []byte("{not json"), 0o644)                                     // corrupt, skipped
+	os.WriteFile(filepath.Join(filepath.Dir(p), ".tmp-123"), []byte("{"), 0o644)    // write in progress
+	os.WriteFile(filepath.Join(filepath.Dir(p), "notes.json"), []byte("{}"), 0o644) // not a pair name
+
+	got, err := s.List("github.com/BurntSushi/toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, r := range got {
+		keys = append(keys, Key(r.Module, r.Old, r.New))
+	}
+	// semver order by hand: v1.2.0 < v1.10.0, and for the same old v1.3.0 < v1.10.0
+	want := []string{
+		"github.com/BurntSushi/toml@v1.2.0..v1.3.0",
+		"github.com/BurntSushi/toml@v1.2.0..v1.10.0",
+		"github.com/BurntSushi/toml@v1.10.0..v1.11.0",
+	}
+	if !reflect.DeepEqual(keys, want) {
+		t.Errorf("List = %v, want %v", keys, want)
+	}
+	// lower case is another module on the proxy and has nothing stored
+	if got, err := s.List("github.com/burntsushi/toml"); err != nil || len(got) != 0 {
+		t.Errorf("List(lower case) = %v, %v", got, err)
+	}
+	if _, err := s.List("../../etc"); err == nil {
+		t.Error("List accepted a bad module path")
+	}
+}

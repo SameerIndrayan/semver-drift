@@ -24,6 +24,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/SameerIndrayan/semver-drift/internal/drift"
 	"github.com/SameerIndrayan/semver-drift/internal/versions"
@@ -195,4 +197,49 @@ func (s *Store) Remove(mod, old, new string) error {
 		return err
 	}
 	return nil
+}
+
+// List returns every report stored for mod that Get accepts, sorted by old
+// then new version. files that are corrupt, half written or named like no
+// pair are skipped, the same way Get treats them as a miss
+func (s *Store) List(mod string) ([]*drift.Report, error) {
+	em, err := module.EscapePath(mod)
+	if err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	ents, err := os.ReadDir(filepath.Join(s.Dir, filepath.FromSlash(em), "@pairs"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return []*drift.Report{}, nil // nothing analysed yet is an empty list not an error
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := []*drift.Report{}
+	for _, e := range ents {
+		name, ok := strings.CutSuffix(e.Name(), ".json")
+		if !ok || e.IsDir() {
+			continue // .tmp-* files from a write in progress end up here
+		}
+		eo, en, ok := strings.Cut(name, "..")
+		if !ok {
+			continue
+		}
+		old, err1 := module.UnescapeVersion(eo)
+		new, err2 := module.UnescapeVersion(en)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		r, err := s.Get(mod, old, new) // same checks as a single lookup
+		if err != nil {
+			continue
+		}
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if c := semver.Compare(out[i].Old, out[j].Old); c != 0 {
+			return c < 0
+		}
+		return semver.Compare(out[i].New, out[j].New) < 0
+	})
+	return out, nil
 }
