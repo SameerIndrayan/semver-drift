@@ -242,3 +242,68 @@ open-source projects, run the compiler, and compare:
   compiles.
 - Some incompatible changes in apidiff's sense (adding an interface method,
   a type losing comparability) break only rare kinds of use.
+- With aliases resolved, apidiff can pair a type with a function of the
+  same name. `golang/protobuf`'s `proto.Message` (an alias of
+  `protoiface.MessageV1`, next to a function `proto.MessageV1`) is reported
+  as "changed from type to func" in every v1.4+ pair, though nothing
+  changed. Section 10 found this.
+
+## 10. Checking the tool against hand labels
+
+apidiff answers "is there *any* code that compiles against the old release
+and not the new one?". A person upgrading cares about a narrower question:
+"does the code people normally write against this library still compile?".
+To measure the gap, 40 release pairs were labelled by hand.
+
+**Which pairs.** `go run ./cmd/agree -draw` takes the finished study
+(`data/results/study.json`), keeps v1+ patch and minor pairs with a
+verdict (unknown pairs have nothing to compare), and draws 20 the tool
+called breaking and 20 it called compatible, at most 2 of each verdict per
+module. The order is the sha256 of a seed (`issue-6`) and the pair name, so
+the pick is repeatable and not chosen by hand. Drawing the same number from
+each verdict is a *stratified* sample: it says a lot about each verdict
+separately, but the overall agreement it gives is not the agreement over
+all study pairs (there, breaking and compatible are not 50/50).
+
+**The label rule.** `breaking` means some ordinary use of the old release
+fails to compile against the new one: calling a function or method,
+naming a type, reading a field, writing a keyed struct literal, or
+implementing an interface the module expects users to implement (a gRPC or
+CSI service interface, say). These do not count: a constant changing value
+(`VERSION = "2.9.7"` to `"2.10.0"`), adding a method to an interface users
+cannot or are not meant to implement (protobuf's descriptor interfaces have
+an unexported method for exactly this reason), unkeyed struct literals,
+and storing a function in a variable of an exact function type. Each label
+in `data/labels.csv` has a note naming the symbols that decided it. Notes
+come from reading the release's changelog (when the zip has one) and the
+diff of its non-test Go files in the extracted sources.
+
+**What is computed** (`go run ./cmd/agree`, written to
+`data/results/agreement.md` and `.json`):
+
+- the 2x2 table of tool verdict against label;
+- agreement = pairs where both say the same / pairs compared, with a 95%
+  Wilson interval;
+- Cohen's kappa = (observed agreement - chance agreement) / (1 - chance
+  agreement), where chance agreement is what two raters would reach if they
+  answered independently with the same overall rates. 0 means no better than
+  chance, 1 means perfect;
+- per verdict: of the pairs the tool calls breaking, the share that break
+  callers (this is the tool's precision for "breaks callers"), and of the
+  pairs it calls compatible, the share that really are;
+- every disagreement with its note.
+
+**Worked check.** For two labels the claim was checked with the compiler: a
+small program using `cron.WithParser(cron.NewParser(...))` built against
+robfig/cron v3.0.0 and v3.0.1, and one using every changed cobra completion
+API (`ValidArgsFunction`, `RegisterFlagCompletionFunc`,
+`GetFlagCompletionFunc`, `FixedCompletions`, `InitDefaultCompletionCmd()`)
+built against cobra v1.8.1, v1.9.0 and v1.9.1, all without error.
+
+**Limits.** One person labelled, without a second rater, and with the
+tool's change list visible, which can anchor the label. The breaking label
+counts any existing caller, even of a package almost nobody imports
+(`corefile-tool/cmd`) or of an API marked experimental (grpc `orca`).
+Only the host build is compared, so for the Linux-only
+`opencontainers/selinux` the tool saw the stub and the label comes from
+reading `selinux_linux.go`.

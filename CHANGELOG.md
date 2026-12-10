@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- New `cmd/agree` (`go run ./cmd/agree`, or `make agree`): compares the
+  study verdicts with the hand labels in `data/labels.csv` and writes
+  `data/results/agreement.md` and `agreement.json` (2x2 table, agreement
+  with a 95% interval, Cohen's kappa, every disagreement with its note).
+  `-draw` prints a seeded, per-verdict sample of pairs to label.
+
 - New `cmd/study` (`go run ./cmd/study`, or `make study`): analyses every
   v1+ patch, v1+ minor and v0 pair of `data/sample`, writes
   `data/results/study.json` and the findings table `data/results/study.md`

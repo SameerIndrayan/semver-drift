@@ -29,8 +29,9 @@ Next stages, one pull request each, roughly in this order:
    Windows-only modules with `GOOS=windows`, and resolve the dependencies
    of releases without a `go.mod` as of their release date instead of
    today.
-6. Hand-labelled set of release pairs and the agreement figure, with
-   disagreements listed.
+6. Hand labels (done): 40 v1+ patch and minor pairs drawn by seed from the
+   study, labelled in `data/labels.csv` with a note each; `cmd/agree`
+   writes the agreement, Cohen's kappa and every disagreement.
 7. `usage` package: every dependency symbol a project references, with file
    and line; embedded types, method values, generics and aliases.
 8. `impact` command: intersect usage with a proposed upgrade's changes;
