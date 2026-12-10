@@ -461,7 +461,12 @@ func (m *measurer) measureNow(ctx context.Context, u eval.Upgrade) eval.Result {
 		reps = append(reps, impact.Build(b.use, d))
 	}
 
-	out, buildErr := warnings.GoCmd(ctx, dir, "build", "-gcflags=-e", "./...")
+	if out, err := warnings.GoCmd(ctx, dir, "mod", "download"); err != nil {
+		r := res(eval.StatusUnresolved, "go mod download: %s", warnings.Short(out))
+		r.Selected, r.To, r.Moved = selected, to, moved
+		return r
+	}
+	out, buildErr := goRun(ctx, dir, []string{"GOPROXY=off"}, "build", "-gcflags=-e", "./...") // a removed package is an error at its import line, not a hunt for a newer module
 	errs, other := warnings.ParseBuild(out, dir, m.modcache)
 	if buildErr != nil && len(errs) == 0 && len(warnings.GoProblems(other)) > 0 {
 		r := res(eval.StatusUnresolved, "go build: %s", warnings.Short(strings.Join(warnings.GoProblems(other), "\n")))
@@ -482,17 +487,16 @@ func (m *measurer) measureNow(ctx context.Context, u eval.Upgrade) eval.Result {
 
 // goGet runs go get, without -mod=mod which go get does not need, everything else locked down as for the build
 func goGet(ctx context.Context, dir, arg string) (string, error) {
+	return goRun(ctx, dir, []string{"GOFLAGS="}, "get", arg)
+}
+
+// goRun runs the go command with the locked down env and the extra settings after it, which win
+func goRun(ctx context.Context, dir string, extra []string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "get", arg)
+	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = dir
-	var env []string
-	for _, kv := range warnings.BuildEnv {
-		if !strings.HasPrefix(kv, "GOFLAGS=") {
-			env = append(env, kv)
-		}
-	}
-	cmd.Env = append(append(os.Environ(), env...), "GOFLAGS=")
+	cmd.Env = append(append(os.Environ(), warnings.BuildEnv...), extra...) // later entries win in exec
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
