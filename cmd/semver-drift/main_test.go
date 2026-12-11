@@ -114,6 +114,17 @@ func TestDiffCommandUnknownAndUsage(t *testing.T) {
 	}
 }
 
+func TestDiffCommandRefusesPairsThatAreNotAnUpgrade(t *testing.T) {
+	flags := fixtureServer(t)
+	for _, p := range [][2]string{{"v1.1.0", "v1.0.0"}, {"v1.0.0", "v1.0.0"}, {"v1.0", "v1.1"}} {
+		var out, errb bytes.Buffer
+		code := run(diffArgs(flags, "-cache", t.TempDir(), "-store", t.TempDir(), "example.com/shapes", p[0], p[1]), &out, &errb)
+		if code != 2 || out.Len() != 0 {
+			t.Errorf("%s -> %s: exit %d, stdout %q, want exit 2 and no report", p[0], p[1], code, out.String()) // 1 or 3 would read as a verdict
+		}
+	}
+}
+
 func TestDiffCommandChecksumMismatchExits3(t *testing.T) {
 	srv, _ := fixtureServers(t)
 	// A database that records another hash for v1.0.0 than the proxy serves.

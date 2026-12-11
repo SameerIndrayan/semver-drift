@@ -23,6 +23,7 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/sample"
 	"github.com/SameerIndrayan/semver-drift/internal/store"
 	"github.com/SameerIndrayan/semver-drift/internal/usage"
+	"github.com/SameerIndrayan/semver-drift/internal/versions"
 	"golang.org/x/mod/semver"
 )
 
@@ -211,6 +212,10 @@ func (s *Server) diff(w http.ResponseWriter, r *http.Request) {
 	mod, from, to := q.Get("module"), q.Get("from"), q.Get("to")
 	if mod == "" || !semver.IsValid(from) || !semver.IsValid(to) {
 		writeError(w, http.StatusBadRequest, "bad_request", "module, from and to are required; from and to must be versions like v1.2.3")
+		return
+	}
+	if err := versions.CheckUpgrade(from, to); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error()) // checked here too since the differ is swappable
 		return
 	}
 	if _, ok := s.modules[mod]; !ok {
