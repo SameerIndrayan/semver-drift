@@ -6,6 +6,17 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `diff` with the versions reversed (`v1.1.0 v1.0.0`) printed a BREAKING
+  report with the step "invalid", exited 1 and kept the report in the
+  store; with the same version twice it printed COMPATIBLE and exited 0.
+  Short forms such as `v1.2` and build metadata such as `v1.0.0+meta`
+  were sent to the proxy and came back UNKNOWN with exit 3, as if a
+  download had failed. All of these are now usage errors: `diff` exits 2
+  and `/api/v1/diff` answers 400 `bad_request`, before anything is
+  downloaded or stored.
+
 ## [1.0.0] - 2026-12-10
 
 The first stable release. What 1.0.0 promises: the `semver-drift`

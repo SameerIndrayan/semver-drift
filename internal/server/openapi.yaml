@@ -69,7 +69,7 @@ paths:
       parameters:
         - {name: module, in: query, required: true, schema: {type: string}}
         - {name: from, in: query, required: true, schema: {type: string}, example: v1.7.0}
-        - {name: to, in: query, required: true, schema: {type: string}, example: v1.8.0}
+        - {name: to, in: query, required: true, schema: {type: string}, example: v1.8.0, description: a full version newer than from; v1.8 or a reversed or equal pair gets 400}
       responses:
         "200":
           description: Drift report.
