@@ -131,111 +131,72 @@ func (m *measurer) baseline(ctx context.Context, u eval.Upgrade) *base {
 	return b
 }
 
+// measureNow runs one upgrade step by step, each step can end it with a status
 func (m *measurer) measureNow(ctx context.Context, u eval.Upgrade) eval.Result {
-	res := func(status, format string, args ...any) eval.Result {
-		return eval.Result{Status: status, Note: fmt.Sprintf(format, args...)}
-	}
 	b := m.baseline(ctx, u)
 	if b.err != "" {
-		status := eval.StatusBaseline
-		if strings.HasPrefix(b.err, "download") || strings.HasPrefix(b.err, "copy") {
-			status = eval.StatusError
-		}
-		return res(status, "%s", b.err)
+		return baselineFailed(b.err)
 	}
 	selected := b.list[u.Module]
-	var try []string
-	for _, v := range u.Candidates {
-		if semver.Compare(v, selected) > 0 {
-			try = append(try, v)
-		}
-	}
+	try := newer(u.Candidates, selected)
 	if len(try) == 0 {
-		r := res(eval.StatusNoChange, "build list has %s, candidates %s", selected, strings.Join(u.Candidates, " "))
+		r := result(eval.StatusNoChange, "build list has %s, candidates %s", selected, strings.Join(u.Candidates, " "))
 		r.Selected = selected
 		return r
 	}
 
 	dir, err := os.MkdirTemp(m.root, "up-")
 	if err != nil {
-		return res(eval.StatusError, "temp dir: %v", err)
+		return result(eval.StatusError, "temp dir: %v", err)
 	}
 	defer os.RemoveAll(dir)
-	var to string
-	var refused []string
-	for _, v := range try {
-		os.RemoveAll(dir)
-		if err := warnings.CopyTree(b.dir, dir); err != nil {
-			return res(eval.StatusError, "copy: %v", err)
-		}
-		out, err := goGet(ctx, dir, u.Module+"@"+v)
-		if err == nil {
-			to = v
-			break
-		}
-		refused = append(refused, v+": "+warnings.Short(out))
+	to, refused, err := upgrade(ctx, b.dir, dir, u.Module, try)
+	if err != nil {
+		return result(eval.StatusError, "copy: %v", err)
 	}
 	if to == "" {
-		r := res(eval.StatusNoTarget, "go get refused every candidate: %s", strings.Join(refused, " / "))
+		r := result(eval.StatusNoTarget, "go get refused every candidate: %s", strings.Join(refused, " / "))
 		r.Selected = selected
+		return r
+	}
+	var moved []string
+	at := func(r eval.Result) eval.Result { // every later status says where the upgrade got to
+		r.Selected, r.To, r.Moved = selected, to, moved
 		return r
 	}
 	afterOut, err := warnings.GoCmd(ctx, dir, "list", "-m", "all")
 	if err != nil {
-		r := res(eval.StatusUnresolved, "go list -m all: %s", warnings.Short(afterOut))
-		r.Selected, r.To = selected, to
-		return r
+		return at(result(eval.StatusUnresolved, "go list -m all: %s", warnings.Short(afterOut)))
 	}
-	after := listM(afterOut)
 
+	mvs := moves(b.list, listM(afterOut), b.use.Module)
 	refs := map[string]int{}
 	for _, ref := range b.use.Refs {
 		refs[ref.Module]++
 	}
 	var reps []*impact.Report
-	var moved []string
-	for _, mod := range sortedKeys(after) {
-		old, now := b.list[mod], after[mod]
-		if old == now || mod == b.use.Module {
+	for i, mv := range mvs {
+		if !mv.needsDiff(refs) {
 			continue
 		}
-		if old == "" {
-			old = "none" // new in the graph
-		}
-		moved = append(moved, mod+"@"+old+".."+now)
-		if refs[mod] == 0 || old == "none" || now == "" {
-			continue // a module the consumer does not reference cannot break a line of its own code
-		}
-		if semver.Compare(now, old) < 0 {
-			continue // go get never lowers a module that is not the target, guard anyway
-		}
-		d, _, err := m.a.Diff(ctx, mod, old, now)
+		d, _, err := m.a.Diff(ctx, mv.mod, mv.old, mv.now)
 		if err != nil {
-			return res(eval.StatusError, "diff %s: %v", mod, err)
+			return result(eval.StatusError, "diff %s: %v", mv.mod, err)
 		}
 		if d.Status == drift.StatusUnknown {
-			r := res(eval.StatusUnknown, "%s %s..%s: %s", mod, old, now, warnings.Short(strings.Join(d.Errors, "\n")))
-			r.Selected, r.To, r.Moved = selected, to, moved
-			return r
+			moved = labels(mvs[:i+1]) // the moves up to the unknown one, as kept results have them
+			return at(result(eval.StatusUnknown, "%s %s..%s: %s", mv.mod, mv.old, mv.now, warnings.Short(strings.Join(d.Errors, "\n"))))
 		}
 		reps = append(reps, impact.Build(b.use, d))
 	}
+	moved = labels(mvs)
 
-	if out, err := warnings.GoCmd(ctx, dir, "mod", "download"); err != nil {
-		r := res(eval.StatusUnresolved, "go mod download: %s", warnings.Short(out))
-		r.Selected, r.To, r.Moved = selected, to, moved
-		return r
+	errs, problem := m.build(ctx, dir)
+	if problem != "" {
+		return at(result(eval.StatusUnresolved, "%s", problem))
 	}
-	out, buildErr := goRun(ctx, dir, []string{"GOPROXY=off"}, "build", "-gcflags=-e", "./...") // a removed package is an error at its import line, not a hunt for a newer module
-	errs, other := warnings.ParseBuild(out, dir, m.modcache)
-	if buildErr != nil && len(errs) == 0 && len(warnings.GoProblems(other)) > 0 {
-		r := res(eval.StatusUnresolved, "go build: %s", warnings.Short(strings.Join(warnings.GoProblems(other), "\n")))
-		r.Selected, r.To, r.Moved = selected, to, moved
-		return r
-	}
-	r := eval.Score(reps, errs, b.spans)
+	r := at(eval.Score(reps, errs, b.spans))
 	r.Status = eval.StatusMeasured
-	r.Selected, r.To, r.Moved = selected, to, moved
 	if len(refused) > 0 {
 		r.Note = "go get refused " + strings.Join(refused, " / ")
 	}
@@ -243,4 +204,96 @@ func (m *measurer) measureNow(ctx context.Context, u eval.Upgrade) eval.Result {
 		r.Note = strings.TrimPrefix(r.Note+"; usage: "+warnings.Short(strings.Join(b.use.Errors, "\n")), "; ")
 	}
 	return r
+}
+
+func result(status, format string, args ...any) eval.Result {
+	return eval.Result{Status: status, Note: fmt.Sprintf(format, args...)}
+}
+
+// baselineFailed is the result when the consumer itself could not be set up
+func baselineFailed(why string) eval.Result {
+	status := eval.StatusBaseline // the consumer does not build here before any upgrade
+	if strings.HasPrefix(why, "download") || strings.HasPrefix(why, "copy") {
+		status = eval.StatusError // our side failed, a rerun may get further
+	}
+	return result(status, "%s", why)
+}
+
+// newer keeps the candidates above the version the build list already selects
+func newer(candidates []string, selected string) []string {
+	var out []string
+	for _, v := range candidates {
+		if semver.Compare(v, selected) > 0 {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// upgrade copies the base into dir and tries go get on each candidate newest first, the first one go get takes wins
+func upgrade(ctx context.Context, base, dir, mod string, try []string) (to string, refused []string, err error) {
+	for _, v := range try {
+		os.RemoveAll(dir)
+		if err := warnings.CopyTree(base, dir); err != nil {
+			return "", refused, err
+		}
+		out, err := goGet(ctx, dir, mod+"@"+v)
+		if err == nil {
+			return v, refused, nil
+		}
+		refused = append(refused, v+": "+warnings.Short(out))
+	}
+	return "", refused, nil
+}
+
+// move is one module whose version go get changed in the build list
+type move struct {
+	mod, old, now string // old is none for a module new in the graph
+}
+
+func (v move) String() string { return v.mod + "@" + v.old + ".." + v.now }
+
+// needsDiff says if the move can break a line of the consumers own code
+func (v move) needsDiff(refs map[string]int) bool {
+	if refs[v.mod] == 0 || v.old == "none" || v.now == "" {
+		return false // a module the consumer does not reference cannot break a line of its own code
+	}
+	return semver.Compare(v.now, v.old) >= 0 // go get never lowers a module that is not the target, guard anyway
+}
+
+// moves lists the modules whose version differs between two build lists, sorted, the main module left out
+func moves(before, after map[string]string, mainMod string) []move {
+	var out []move
+	for _, mod := range sortedKeys(after) {
+		old, now := before[mod], after[mod]
+		if old == now || mod == mainMod {
+			continue
+		}
+		if old == "" {
+			old = "none" // new in the graph
+		}
+		out = append(out, move{mod, old, now})
+	}
+	return out
+}
+
+func labels(mvs []move) []string {
+	var out []string
+	for _, mv := range mvs {
+		out = append(out, mv.String())
+	}
+	return out
+}
+
+// build downloads the new build list and compiles dir, problem is set when go could not get as far as type errors
+func (m *measurer) build(ctx context.Context, dir string) (errs []warnings.BuildError, problem string) {
+	if out, err := warnings.GoCmd(ctx, dir, "mod", "download"); err != nil {
+		return nil, "go mod download: " + warnings.Short(out)
+	}
+	out, buildErr := goRun(ctx, dir, []string{"GOPROXY=off"}, "build", "-gcflags=-e", "./...") // a removed package is an error at its import line, not a hunt for a newer module
+	errs, other := warnings.ParseBuild(out, dir, m.modcache)
+	if buildErr != nil && len(errs) == 0 && len(warnings.GoProblems(other)) > 0 {
+		return nil, "go build: " + warnings.Short(strings.Join(warnings.GoProblems(other), "\n"))
+	}
+	return errs, ""
 }
