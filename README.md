@@ -124,6 +124,9 @@ semver-drift is built to answer two questions:
   and scored as precision and recall per line and per upgrade, with every
   wrong case listed (Results below).
 - Details a data science student can follow: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
+- One upgrade worked through by hand, from the diff to the precision and
+  recall interval, with every number checkable on paper:
+  [docs/WORKED_EXAMPLE.md](docs/WORKED_EXAMPLE.md).
 
 ## Architecture
 
