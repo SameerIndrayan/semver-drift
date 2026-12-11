@@ -6,6 +6,18 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The README Results show the study's findings table (breaking share of
+  v1+ patch, v1+ minor and v0 pairs with Wilson intervals, unknowns by
+  reason), checked by a test against `data/results/study.json`.
+
+- README sections "What I learned" and "Next steps": what the study,
+  the hand labels, the warning measurement and the evaluation showed, the
+  apidiff alias crash and its cost, the limits of type-level analysis, and
+  next steps tied to a Results number each. A test fails if either section
+  uses a number the Results section does not print.
+
 ## [0.1.0] - 2026-12-10
 
 The first tagged version: everything built so far, from the first commit
