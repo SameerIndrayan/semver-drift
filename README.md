@@ -239,6 +239,31 @@ tagged release, 2437 releases, 2369 consecutive pairs (704 patch, 581 minor,
 1084 v0). The verdicts of the study over those pairs are in
 [data/results/study.md](data/results/study.md) and `study.json`.
 
+### Breaking releases in the sample
+
+`make study` (`cmd/study`) over every pair of the sample, committed on
+2026-12-09 (same machine, Go 1.23.4). The table is the top of
+[data/results/study.md](data/results/study.md); a test renders it again
+from `study.json` and checks the rows below match. Breaking share is
+breaking / (compatible + breaking), with a Wilson 95% interval; the next
+column is the share if every unknown pair had been compatible, or breaking.
+
+| pairs | modules | pairs analysed | compatible | breaking | unknown | breaking share (95% CI) | if unknowns were compatible / breaking | modules with a breaking pair |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| v1+ patch | 37 | 704 | 240 | 179 | 285 | 42.7% (38.1%-47.5%) | 25.4% / 65.9% | 18 |
+| v1+ minor | 37 | 581 | 94 | 182 | 305 | 65.9% (60.2%-71.3%) | 31.3% / 83.8% | 17 |
+| v1+ patch and minor | 41 | 1285 | 334 | 361 | 590 | 51.9% (48.2%-55.6%) | 28.1% / 74.0% | 21 |
+| v0 (no promise) | 34 | 1084 | 457 | 155 | 472 | 25.3% (22.0%-28.9%) | 14.3% / 57.8% | 23 |
+
+Unknown pairs: 1062 (needs newer go 519, type-check 269, other platform
+140, dependencies 103, no packages 15, download 10, checksum 4, other 2).
+Breaking here is apidiff's rule (some code could stop compiling), which
+the hand labels below show is much wider than "callers break". Three
+modules hold most of the v1+ breaking pairs: grpc 133, ginkgo/v2 72 and
+gomega 70 of 361. None of the 2369 pairs ended in an apidiff crash (no
+`apidiff failed` error in `study.json`), so the alias workaround in
+Limitations held over the whole sample.
+
 Analysis time per release pair on 30 pairs drawn by seed from the whole
 sample (2026-12-10, same machine, Go 1.23.4, macOS 26.5.1):
 
@@ -904,6 +929,77 @@ yet is analysed by the server when picked (both zips are downloaded).
   nothing about the other lines. Consumers are 17 hand-picked projects,
   not a random sample, and upgrades go to the newest release Go 1.23.4
   can apply, not the newest release.
+
+## What I learned
+
+Every number here is from the Results section above.
+
+- A minor or patch release often makes some incompatible change. Over
+  the sample, the v1+ patch and minor pairs that could be analysed were
+  361 breaking and 334 compatible (590 more unknown), a breaking share of
+  51.9% (48.2%-55.6%), against 25.3% for v0 pairs, which promise nothing.
+  Patch pairs were at 42.7% and minor pairs at 65.9%. Three modules hold
+  much of it: grpc 133, ginkgo/v2 72 and gomega 70 of the 361.
+- "Incompatible" is not "your build breaks". On 40 hand-labelled pairs,
+  20 of 20 compatible verdicts held up but only 8 of 20 breaking ones
+  broke ordinary callers. Most of the other 12 were a version constant
+  changing value or a method added to an interface nobody outside
+  implements. So the 51.9% is an upper bound on real breakage, not an
+  estimate of it.
+- Matching against what a project uses is what makes the tool useful. On
+  130 real upgrades, the raw diffs reported 801 incompatible changes and
+  usage matching kept 14 (98.3% fewer), and it still caught every broken
+  line in the projects' own code (3 of 3). On 88 `go get` upgrades of 17
+  pinned projects, `impact` warned on 11 and all 5 real breaks were among
+  them; a raw diff warned on 43. Precision was 45.5% against 11.6%.
+- Small numbers of real breaks make recall hard to claim. 5 breaks give a
+  recall interval of 56.6% to 100%, so "no misses" is weak evidence.
+- Per line the tool is noisy: 80 reported lines, 1 real break. One
+  constant (`protoimpl.MaxVersion`) named in every generated `.pb.go` file
+  made 58 of the 79 false lines.
+- Real data breaks tools before it breaks hypotheses. The first run on
+  real testify releases crashed apidiff on type aliases. Turning
+  alias nodes off and making a crash an `unknown` verdict let the whole
+  sample run (0 crashes over 2369 pairs), but it costs accuracy: an alias
+  is compared as the type it names, so cobra's `CompletionFunc` turning
+  into an alias and golang/protobuf's `proto.Message` alias (2 pairs) were
+  reported as breaks that the hand labels rejected.
+- Type-level analysis has hard limits, and the evaluation found them.
+  A function that keeps its signature but changes behaviour is invisible.
+  2 of the 4 failed builds in the warning measurement broke inside another
+  dependency, which no match on the project's own references can see. A
+  removed package fails at the import line, which is not a symbol
+  reference; 4 upgrades stopped there, and their 118 reported lines were
+  never compiled. And 1062 of the 2369 study pairs are `unknown`, 519 of
+  them because the release needs a newer Go than the one that ran it.
+- Where the time goes: loading and type-checking a release, not diffing.
+  With dependencies already local a pair takes about 1.2 s cold and 0.8 s
+  cached, and the diff is under 0.2 ms at the median.
+
+## Next steps
+
+Each step names the Results number it should move.
+
+- Split apidiff's rules by severity. Without "constant changed value" and
+  "struct lost comparability", 5 of the 6 upgrades `impact` wrongly warned
+  on would be silent and the 5 breaks would still be warned; that would
+  also remove the 58 `MaxVersion` lines.
+- Report the import line when a whole package is removed, so the 4
+  `promlog` upgrades point at the line the compiler rejects.
+- Apply upgrades the way `go get` and real releases do, several modules
+  together, so the 2 breaks inside another dependency in the warning
+  measurement either go away or become visible.
+- Check whether a newer `golang.org/x/exp/apidiff` handles type aliases.
+  If it does, turn alias nodes back on and run `agree` again: the 2
+  golang/protobuf pairs and cobra's alias pair should flip to compatible.
+- Run the study again with a newer Go to shrink the 519 "needs newer go"
+  unknowns, and with `GOOS=windows` for the 140 "other platform" ones.
+- Add consumers to the evaluation until there are many more than 5 real
+  breaks, so the 56.6%-100% recall interval narrows; then a second person
+  labels the 40 pairs, since one person labelled them with the tool's
+  output in view.
+- Analyse the 13 new pairs `watch` found and add them to the sample, then
+  tag a `v1.0.0` release.
 
 ## Licence
 
