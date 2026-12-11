@@ -239,6 +239,31 @@ tagged release, 2437 releases, 2369 consecutive pairs (704 patch, 581 minor,
 1084 v0). The verdicts of the study over those pairs are in
 [data/results/study.md](data/results/study.md) and `study.json`.
 
+### Breaking releases in the sample
+
+`make study` (`cmd/study`) over every pair of the sample, committed on
+2026-12-09 (same machine, Go 1.23.4). The table is the top of
+[data/results/study.md](data/results/study.md); a test renders it again
+from `study.json` and checks the rows below match. Breaking share is
+breaking / (compatible + breaking), with a Wilson 95% interval; the next
+column is the share if every unknown pair had been compatible, or breaking.
+
+| pairs | modules | pairs analysed | compatible | breaking | unknown | breaking share (95% CI) | if unknowns were compatible / breaking | modules with a breaking pair |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| v1+ patch | 37 | 704 | 240 | 179 | 285 | 42.7% (38.1%-47.5%) | 25.4% / 65.9% | 18 |
+| v1+ minor | 37 | 581 | 94 | 182 | 305 | 65.9% (60.2%-71.3%) | 31.3% / 83.8% | 17 |
+| v1+ patch and minor | 41 | 1285 | 334 | 361 | 590 | 51.9% (48.2%-55.6%) | 28.1% / 74.0% | 21 |
+| v0 (no promise) | 34 | 1084 | 457 | 155 | 472 | 25.3% (22.0%-28.9%) | 14.3% / 57.8% | 23 |
+
+Unknown pairs: 1062 (needs newer go 519, type-check 269, other platform
+140, dependencies 103, no packages 15, download 10, checksum 4, other 2).
+Breaking here is apidiff's rule (some code could stop compiling), which
+the hand labels below show is much wider than "callers break". Three
+modules hold most of the v1+ breaking pairs: grpc 133, ginkgo/v2 72 and
+gomega 70 of 361. None of the 2369 pairs ended in an apidiff crash (no
+`apidiff failed` error in `study.json`), so the alias workaround in
+Limitations held over the whole sample.
+
 Analysis time per release pair on 30 pairs drawn by seed from the whole
 sample (2026-12-10, same machine, Go 1.23.4, macOS 26.5.1):
 
