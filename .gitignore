@@ -1,5 +1,6 @@
-# build output
+# build output, dist is what cmd/release writes
 /bin/
+/dist/
 /semver-drift
 # local caches created by the tool (downloaded module sources are never committed)
 /.cache/

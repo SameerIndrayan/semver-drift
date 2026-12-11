@@ -59,7 +59,9 @@ Next stages, one pull request each, roughly in this order:
     HOW_IT_WORKS sections 16 and 17 walk the packages and the real eval
     cases; CI badge and a CHANGELOG with a 0.1.0 heading done; "What I
     learned" and "Next steps" in the README, every number checked by a
-    test against the Results section, done); still open: a v1.0.0 release.
+    test against the Results section, done); v1.0.0 release (done:
+    `cmd/release` and `release.yml` build the three binaries and the
+    extension zip on a tag, refused if the CHANGELOG entry does not match).
 13. Sampled benchmark (done): `cmd/bench -sample` draws 30 pairs by seed
     from `data/sample` and reports median and p90 of fetch, load and diff,
     cold and cached; the fixture run stays in CI.

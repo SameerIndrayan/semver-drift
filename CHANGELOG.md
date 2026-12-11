@@ -6,7 +6,25 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-10
+
+The first stable release. What 1.0.0 promises: the `semver-drift`
+commands, their flags, exit codes and `-json` output, and the local API
+under `/api/v1` as `openapi.yaml` describes it. A later 1.x release keeps
+them working; removing or changing one of them means 2.0.0. The Go
+packages are all under `internal/`, so there is no importable Go API to
+promise.
+
 ### Added
+
+- Release builds: pushing a `v*` tag runs `.github/workflows/release.yml`,
+  which runs the Go and extension tests, builds `semver-drift` for
+  linux/amd64, darwin/arm64 and windows/amd64 (`go run ./cmd/release`),
+  checks the linux binary prints the tag, and attaches the archives, the
+  zipped extension (`semver-drift-extension_1.0.0.zip`, only
+  `manifest.json` and `src/`), `SHA256SUMS` and this changelog section to
+  a GitHub release. `cmd/release` refuses a tag that is not the newest
+  version here or not the version in `extension/manifest.json`.
 
 - The README Results show the study's findings table (breaking share of
   v1+ patch, v1+ minor and v0 pairs with Wilson intervals, unknowns by
@@ -17,6 +35,11 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   apidiff alias crash and its cost, the limits of type-level analysis, and
   next steps tied to a Results number each. A test fails if either section
   uses a number the Results section does not print.
+
+### Changed
+
+- `semver-drift version` prints `semver-drift v1.0.0`, and the extension
+  manifest says 1.0.0 (it said 0.2.0, which matched neither release).
 
 ## [0.1.0] - 2026-12-10
 
@@ -179,5 +202,6 @@ on 2026-12-07 to the `watch` command.
   nodes are turned off, a panic makes the pair `unknown` instead of
   crashing, and a change apidiff repeats is counted once.
 
-[Unreleased]: https://github.com/SameerIndrayan/semver-drift/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/SameerIndrayan/semver-drift/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/SameerIndrayan/semver-drift/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/SameerIndrayan/semver-drift/releases/tag/v0.1.0

@@ -1,6 +1,6 @@
 {
   "name": "semver-drift-extension",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Browser extension for semver-drift (Manifest V3, no framework, no dependencies)",
   "scripts": {
