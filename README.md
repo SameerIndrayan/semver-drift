@@ -5,8 +5,9 @@
 A Go command-line tool, a local HTTP API and a browser extension that measure
 incompatible API changes between releases of Go modules.
 
-Status: v0.1.0. [CHANGELOG.md](CHANGELOG.md) lists what each version
-changed, and the badge above shows the last GitHub Actions run of
+Status: v1.0.0. [CHANGELOG.md](CHANGELOG.md) lists what each version
+changed and what 1.0.0 promises to keep (the commands, flags, exit codes,
+`-json` output and `/api/v1`), and the badge above shows the last GitHub Actions run of
 `ci.yml` on main. The download, extraction, type-check and diff path
 works end to end on real modules, for one pair (`diff`) or
 for every release of one module (`history`) or the whole sample (`study`),
@@ -852,6 +853,25 @@ package. It starts on the version in the page URL (`.../zap@v1.15.0`),
 else the newest breaking release, else the newest analysed one. Click a
 dot or use the release list to pick another; a pair that is not analysed
 yet is analysed by the server when picked (both zips are downloaded).
+
+### Releases
+
+Each `v*` tag runs `.github/workflows/release.yml`, which attaches
+`semver-drift_<version>_<os>_<arch>` archives for linux/amd64 and
+darwin/arm64 (`.tar.gz`) and windows/amd64 (`.zip`), the extension as
+`semver-drift-extension_<version>.zip` (unzip it and "Load unpacked" the
+folder), `SHA256SUMS`, and the version's CHANGELOG section as the release
+text. The same files can be built locally:
+
+```
+go run ./cmd/release -tag v1.0.0 -out dist
+(cd dist && shasum -a 256 -c SHA256SUMS)
+```
+
+`cmd/release` stops before building if the tag is not the newest version
+heading in CHANGELOG.md or not the version in `extension/manifest.json`,
+so a tag cannot be released without its changelog entry. The binaries are
+built with `CGO_ENABLED=0` and `-trimpath`.
 
 ## Limitations
 

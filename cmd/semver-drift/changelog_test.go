@@ -55,7 +55,7 @@ func TestVersionCommand(t *testing.T) {
 	if code := run([]string{"version"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if out.String() != "semver-drift v0.1.0\n" {
+	if out.String() != "semver-drift v1.0.0\n" {
 		t.Errorf("got %q", out.String())
 	}
 }

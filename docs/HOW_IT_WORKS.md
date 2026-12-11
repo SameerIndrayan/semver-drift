@@ -1028,3 +1028,36 @@ pair. And the feed covers every Go module (about 3,900 versions an hour
 in this run), so going back a week means reading about 330 pages to find
 a dozen releases.
 
+
+## 20. Releasing a version
+
+A release is a git tag like `v1.0.0`. Pushing it starts
+`.github/workflows/release.yml`, which runs `go run ./cmd/release -tag
+v1.0.0 -out dist`. Before building anything, `cmd/release` checks three
+things agree: the tag without its `v`, the first dated `## [x.y.z]`
+heading in CHANGELOG.md, and `version` in `extension/manifest.json`. A
+fourth, the `version` constant the binary prints, is held to the
+changelog by a Go test, and the workflow runs the built linux binary and
+compares its output with the tag. If any of them differ, nothing is
+released.
+
+**What 1.0.0 means here.** Semantic versioning is a promise about a
+public API, which is what this project measures for Go modules. For
+semver-drift the public API is the command line (commands, flags, exit
+codes, `-json` output) and the local HTTP API under `/api/v1`. All Go
+packages sit under `internal/`, which the Go toolchain does not let other
+modules import, so there is no Go API to keep stable.
+
+**The files.** Go cross-compiles without a C toolchain when cgo is off,
+so one Linux runner builds all three binaries by setting `GOOS` and
+`GOARCH`: linux/amd64, darwin/arm64 (Apple silicon) and windows/amd64.
+Each goes into an archive with LICENSE, README.md and CHANGELOG.md. The
+extension zip holds only what Chrome loads, `manifest.json` and `src/`.
+Every archive entry gets the release date as its time, so building twice
+from the same commit gives the same files: two local runs of v1.0.0 gave
+identical `SHA256SUMS`. `SHA256SUMS` uses the format `sha256sum -c`
+reads, and the release text is the CHANGELOG section of the version.
+
+**Checked by hand.** `TestChecksums` hashes the three bytes `abc` and
+expects `ba7816bf...f20015ad`, the published SHA-256 test vector, so the
+hash and the line format are right before any archive is hashed.

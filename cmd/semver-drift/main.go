@@ -28,7 +28,7 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-const version = "0.1.0" // bump together with a new ## [x.y.z] heading in CHANGELOG.md
+const version = "1.0.0" // bump together with a new ## [x.y.z] heading in CHANGELOG.md
 
 const usageText = `semver-drift: API drift between Go module releases
 
