@@ -6,7 +6,6 @@ package analyze
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -18,7 +17,7 @@ import (
 	"github.com/SameerIndrayan/semver-drift/internal/store"
 	"github.com/SameerIndrayan/semver-drift/internal/sumcheck"
 	"github.com/SameerIndrayan/semver-drift/internal/surface"
-	"golang.org/x/mod/semver"
+	"github.com/SameerIndrayan/semver-drift/internal/versions"
 )
 
 // Analyzer holds the proxy client and the directory where sources are
@@ -70,8 +69,8 @@ type Timing struct {
 // or another process) is answered from disk.
 func (a *Analyzer) Diff(ctx context.Context, module, old, new string) (*drift.Report, Timing, error) {
 	var tm Timing
-	if !semver.IsValid(old) || !semver.IsValid(new) {
-		return nil, tm, fmt.Errorf("versions must be semantic versions like v1.2.3, got %q and %q", old, new)
+	if err := versions.CheckUpgrade(old, new); err != nil {
+		return nil, tm, err // before the store and the proxy, so a bad pair is never downloaded or kept
 	}
 	if a.Store != nil {
 		r, err := a.Store.Get(module, old, new)

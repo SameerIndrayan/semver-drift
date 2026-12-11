@@ -159,7 +159,7 @@ func TestCorruptStoredReportGoesToDiffer(t *testing.T) {
 }
 
 func TestErrors(t *testing.T) {
-	s, _ := newServer()
+	s, d := newServer()
 	h := s.Handler()
 	cases := []struct {
 		target string
@@ -170,12 +170,18 @@ func TestErrors(t *testing.T) {
 		{"/api/v1/history?module=example.com/other", 404, "module_not_in_sample"},
 		{"/api/v1/diff?module=example.com/m&from=1.0&to=v1.1.0", 400, "bad_request"},
 		{"/api/v1/diff?module=example.com/other&from=v1.0.0&to=v1.1.0", 404, "module_not_in_sample"},
+		{"/api/v1/diff?module=example.com/m&from=v1.1.0&to=v1.0.0", 400, "bad_request"}, // reversed
+		{"/api/v1/diff?module=example.com/m&from=v1.1.0&to=v1.1.0", 400, "bad_request"}, // same version
+		{"/api/v1/diff?module=example.com/m&from=v1.0&to=v1.1", 400, "bad_request"},     // short forms
 	}
 	for _, c := range cases {
 		rec, body := do(t, h, c.target, nil)
 		if rec.Code != c.status || errCode(body) != c.code {
 			t.Errorf("%s: %d %v, want %d %s", c.target, rec.Code, body, c.status, c.code)
 		}
+	}
+	if d.calls != 0 {
+		t.Errorf("differ called %d times for bad pairs, want 0", d.calls)
 	}
 	rec, _ := do(t, h, "/api/v1/nope", nil)
 	if rec.Code != 404 {

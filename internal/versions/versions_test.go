@@ -168,3 +168,30 @@ func TestInPathAndClassifyIn(t *testing.T) {
 		t.Errorf("Releases on /v3 path = %v", got)
 	}
 }
+
+func TestCheckUpgrade(t *testing.T) {
+	cases := []struct {
+		old, new string
+		ok       bool
+	}{
+		{"v1.0.0", "v1.1.0", true},
+		{"v0.9.9", "v1.0.0", true},
+		{"v1.0.0-rc.1", "v1.0.0", true},                          // rc sorts before the release
+		{"v1.0.0", "v1.0.1-0.20240101000000-abcdefabcdef", true}, // pseudo-versions are canonical
+		{"v1.1.0", "v1.0.0", false},                              // reversed
+		{"v1.0.0", "v1.0.0", false},                              // same
+		{"v1.0.0", "v1.0.0-rc.1", false},                         // rc is older than its release
+		{"v1.0", "v1.1", false},                                  // short forms
+		{"v1", "v1.1.0", false},                                  // short form on one side
+		{"v1.0.0+meta", "v1.1.0", false},                         // build metadata
+		{"1.0.0", "v1.1.0", false},                               // no v
+		{"", "v1.1.0", false},                                    // empty
+		{"v1.0.0", "", false},                                    // empty
+		{"v1.0.0", "latest", false},                              // a query, not a version
+	}
+	for _, c := range cases {
+		if err := CheckUpgrade(c.old, c.new); (err == nil) != c.ok {
+			t.Errorf("CheckUpgrade(%q, %q) = %v, want ok %v", c.old, c.new, err, c.ok)
+		}
+	}
+}

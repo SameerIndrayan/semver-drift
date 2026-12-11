@@ -3,6 +3,7 @@
 package versions
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -55,6 +56,27 @@ func Classify(old, new string) Step {
 		return StepMinor
 	}
 	return StepPatch
+}
+
+// CheckUpgrade returns an error unless old -> new is a pair the tool can
+// compare: both full canonical versions as the proxy serves them and new
+// strictly newer than old.
+func CheckUpgrade(old, new string) error {
+	for _, v := range []string{old, new} {
+		if !semver.IsValid(v) {
+			return fmt.Errorf("versions must be semantic versions like v1.2.3, got %q", v)
+		}
+		if semver.Canonical(v) != v {
+			return fmt.Errorf("version %q is not a full release version, use %s", v, semver.Canonical(v)) // v1.2 and v1.2.0+meta pass IsValid but the proxy has no zip for them
+		}
+	}
+	switch c := semver.Compare(old, new); {
+	case c == 0:
+		return fmt.Errorf("old and new are both %s, there is no upgrade to compare", old)
+	case c > 0:
+		return fmt.Errorf("%s is newer than %s, give the older version first", old, new) // reversed the removals would read as breaking
+	}
+	return nil
 }
 
 // IsPrerelease reports whether v is a pre-release or a pseudo-version

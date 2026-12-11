@@ -71,6 +71,33 @@ func TestDiffRejectsBadVersions(t *testing.T) {
 	}
 }
 
+func TestDiffRejectsPairsThatAreNotAnUpgrade(t *testing.T) {
+	a, srv := fixtureProxy(t)
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Store = st
+	for _, p := range [][2]string{
+		{"v1.1.0", "v1.0.0"}, // reversed, used to come back breaking with the removals turned around
+		{"v1.0.0", "v1.0.0"}, // same version, nothing to compare
+		{"v1.0", "v1.1"},     // short forms are valid semver but the proxy only serves full ones
+		{"v1", "v1.1.0"},
+		{"v1.0.0+meta", "v1.1.0"}, // build metadata, the proxy has no such zip
+	} {
+		r, _, err := a.Diff(context.Background(), "example.com/shapes", p[0], p[1])
+		if err == nil {
+			t.Errorf("%s -> %s: accepted, status %s", p[0], p[1], r.Status)
+		}
+	}
+	if n := srv.TotalHits(); n != 0 {
+		t.Errorf("%d proxy requests for pairs that are not an upgrade, want 0", n) // checked before any download
+	}
+	if reps, _ := st.List("example.com/shapes"); len(reps) != 0 {
+		t.Errorf("%d reports stored, want 0", len(reps))
+	}
+}
+
 // withSums attaches a verifier backed by a fake checksum database that
 // holds the given go.sum records.
 func withSums(t *testing.T, a *Analyzer, records map[string]string) *testproxy.SumDB {
