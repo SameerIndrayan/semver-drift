@@ -6,6 +6,14 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `docs/WORKED_EXAMPLE.md`: one upgrade of the `meter` fixture followed
+  by hand through the diff, the semver verdict, the usage list, the
+  impact join, the `go build` check and the Wilson intervals, linked from
+  the README. A test fails if its outputs or numbers stop matching the code
+  or `data/results/eval.json`.
+
 ### Fixed
 
 - `diff` with the versions reversed (`v1.1.0 v1.0.0`) printed a BREAKING

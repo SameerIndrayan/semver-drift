@@ -4,6 +4,9 @@ This note explains the method without assuming you write Go. Think of it as
 a measurement pipeline: define the population, collect observations, apply a
 labelling rule, and count.
 
+To see the whole method on one small case first, with every step
+checked by hand, read [WORKED_EXAMPLE.md](WORKED_EXAMPLE.md).
+
 ## 1. Versions and the promise semver makes
 
 A Go module release has a version like `v1.4.2` = major.minor.patch.
